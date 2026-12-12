@@ -15,9 +15,12 @@ export type GatewayMessage =
 
 export function relayToGateway(msg: GatewayMessage): void {
   if (!enabled || Date.now() < pausedUntil) return
+  // text/plain + no-cors = "simple" request: no CORS preflight, so Node-RED
+  // needs no CORS configuration. The flow parses the JSON body itself.
   fetch(GATEWAY_URL, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    mode: 'no-cors',
+    headers: { 'Content-Type': 'text/plain' },
     body: JSON.stringify({ ...msg, relayedAt: Date.now() }),
     keepalive: true,
   })

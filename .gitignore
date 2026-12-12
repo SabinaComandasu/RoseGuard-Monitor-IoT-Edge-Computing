@@ -19,3 +19,6 @@ ios/
 # Misc
 *.DS_Store
 Thumbs.db
+
+# Session logs for the performance report
+logs/

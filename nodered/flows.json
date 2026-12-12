@@ -1,0 +1,755 @@
+[
+  {
+    "id": "rgbase00000001",
+    "path": "/dashboard",
+    "appIcon": "",
+    "includeClientData": true,
+    "acceptsClientConfig": [
+      "ui-notification",
+      "ui-control"
+    ],
+    "showPathInSidebar": false,
+    "headerContent": "page",
+    "navigationStyle": "default",
+    "titleBarStyle": "default",
+    "showReconnectNotification": true,
+    "notificationDisplayTime": 1,
+    "showDisconnectNotification": true,
+    "allowInstall": false,
+    "type": "ui-base",
+    "name": "RoseGuard"
+  },
+  {
+    "id": "rgtheme0000001",
+    "colors": {
+      "surface": "#fcfcfd",
+      "primary": "#e11d48",
+      "bgPage": "#f9f9fb",
+      "groupBg": "#ffffff",
+      "groupOutline": "#d9d9e0"
+    },
+    "sizes": {
+      "density": "default",
+      "pagePadding": "12px",
+      "groupGap": "12px",
+      "groupBorderRadius": "4px",
+      "widgetGap": "12px"
+    },
+    "type": "ui-theme",
+    "name": "RoseGuard theme"
+  },
+  {
+    "id": "rgpage00000001",
+    "ui": "rgbase00000001",
+    "path": "/roseguard",
+    "icon": "heart-pulse",
+    "layout": "grid",
+    "theme": "rgtheme0000001",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": 0,
+        "cols": 3
+      },
+      {
+        "name": "Tablet",
+        "px": 576,
+        "cols": 6
+      },
+      {
+        "name": "Small Desktop",
+        "px": 768,
+        "cols": 9
+      },
+      {
+        "name": "Desktop",
+        "px": 1024,
+        "cols": 12
+      }
+    ],
+    "tabs": [],
+    "untabbedGroups": "tabs",
+    "order": 1,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "type": "ui-page",
+    "name": "RoseGuard Gateway"
+  },
+  {
+    "id": "rggroupvitals1",
+    "width": 12,
+    "height": 1,
+    "order": 1,
+    "className": "",
+    "visible": true,
+    "disabled": false,
+    "groupType": "default",
+    "keepLoaded": false,
+    "tab": "",
+    "type": "ui-group",
+    "name": "Live vitals (from edge node)",
+    "page": "rgpage00000001",
+    "showTitle": true
+  },
+  {
+    "id": "rggroupalerts1",
+    "width": 6,
+    "height": 1,
+    "order": 2,
+    "className": "",
+    "visible": true,
+    "disabled": false,
+    "groupType": "default",
+    "keepLoaded": false,
+    "tab": "",
+    "type": "ui-group",
+    "name": "Alerts",
+    "page": "rgpage00000001",
+    "showTitle": true
+  },
+  {
+    "id": "rggroupperf001",
+    "width": 6,
+    "height": 1,
+    "order": 3,
+    "className": "",
+    "visible": true,
+    "disabled": false,
+    "groupType": "default",
+    "keepLoaded": false,
+    "tab": "",
+    "type": "ui-group",
+    "name": "Real-time performance",
+    "page": "rgpage00000001",
+    "showTitle": true
+  },
+  {
+    "id": "rgtab0000000001",
+    "type": "tab",
+    "label": "RoseGuard Gateway",
+    "disabled": false,
+    "info": "Gateway for the RoseGuard wearable edge node.\n\nPhone/browser (BLE central) relays every packet received from the ESP32 to POST /roseguard. Alerts are decided ON the ESP32; the gateway logs, visualises, notifies and adds a link watchdog."
+  },
+  {
+    "id": "rgn0001",
+    "type": "comment",
+    "z": "rgtab0000000001",
+    "x": 330,
+    "y": 40,
+    "wires": [],
+    "name": "Edge node -> BLE -> phone/web app -> HTTP POST /roseguard -> this flow",
+    "info": "Packet types: data (1 Hz), alert (event), stats (every 5 s). See docs/ble-protocol.md"
+  },
+  {
+    "id": "rgn0002",
+    "type": "http response",
+    "z": "rgtab0000000001",
+    "x": 330,
+    "y": 100,
+    "wires": [],
+    "name": "204",
+    "statusCode": "204",
+    "headers": {
+      "Access-Control-Allow-Origin": "*"
+    }
+  },
+  {
+    "id": "rgn0004",
+    "type": "function",
+    "z": "rgtab0000000001",
+    "x": 330,
+    "y": 160,
+    "wires": [
+      [
+        "rgn0003"
+      ]
+    ],
+    "name": "parse + enrich",
+    "func": "// Accept JSON (or text/plain JSON from no-cors fetch)\nlet p = msg.payload;\nif (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { node.warn('invalid payload'); return null; } }\nif (!p || typeof p.type !== 'string') return null;\n\nconst now = Date.now();\np.gatewayReceivedAt = now;\nif (typeof p.relayedAt === 'number') p.relayLatencyMs = now - p.relayedAt;   // phone -> gateway hop\n\nif (p.type === 'data') {\n    // packet loss over the whole chain (edge -> phone -> gateway) from the device sequence number\n    const last = context.get('lastSeq');\n    let lost = context.get('lost') || 0;\n    const recv = (context.get('recv') || 0) + 1;\n    if (typeof last === 'number' && p.seq > last + 1) lost += p.seq - last - 1;\n    if (typeof last === 'number' && p.seq < last) { context.set('lost', 0); context.set('recv', 1); lost = 0; } // device reboot\n    else { context.set('lost', lost); context.set('recv', recv); }\n    context.set('lastSeq', p.seq);\n    p.gatewayLossPct = lost + recv ? 100 * lost / (lost + recv) : 0;\n    flow.set('lastData', p);\n}\nconst lat = flow.get('relayLatency') || [];\nif (typeof p.relayLatencyMs === 'number') { lat.push(p.relayLatencyMs); if (lat.length > 300) lat.shift(); flow.set('relayLatency', lat); }\n\nmsg.payload = p;\nmsg.topic = p.type;\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "rgn0005",
+    "type": "http in",
+    "z": "rgtab0000000001",
+    "x": 120,
+    "y": 130,
+    "wires": [
+      [
+        "rgn0002",
+        "rgn0004"
+      ]
+    ],
+    "name": "POST /roseguard",
+    "url": "/roseguard",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": ""
+  },
+  {
+    "id": "rgn0003",
+    "type": "switch",
+    "z": "rgtab0000000001",
+    "name": "by packet type",
+    "property": "payload.type",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "eq",
+        "v": "data",
+        "vt": "str"
+      },
+      {
+        "t": "eq",
+        "v": "alert",
+        "vt": "str"
+      },
+      {
+        "t": "eq",
+        "v": "stats",
+        "vt": "str"
+      }
+    ],
+    "checkall": "false",
+    "repair": false,
+    "outputs": 3,
+    "x": 540,
+    "y": 160,
+    "wires": [
+      [
+        "rgn000b",
+        "rgn000d",
+        "rgn000f"
+      ],
+      [
+        "rgn0015",
+        "rgn0012"
+      ],
+      [
+        "rgn0017"
+      ]
+    ]
+  },
+  {
+    "id": "rgw0006",
+    "z": "rgtab0000000001",
+    "x": 1060,
+    "y": 240,
+    "wires": [],
+    "name": "HR",
+    "order": 1,
+    "value": "payload",
+    "valueType": "msg",
+    "width": 3,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "Heart rate",
+    "alwaysShowTitle": false,
+    "floatingTitlePosition": "top-left",
+    "units": "bpm",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "color": "#EA5353",
+        "from": 30
+      },
+      {
+        "color": "#FFC800",
+        "from": 40
+      },
+      {
+        "color": "#5CD65C",
+        "from": 50
+      },
+      {
+        "color": "#FFC800",
+        "from": 120
+      },
+      {
+        "color": "#EA5353",
+        "from": 150
+      }
+    ],
+    "min": 30,
+    "max": 200,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "type": "ui-gauge",
+    "group": "rggroupvitals1"
+  },
+  {
+    "id": "rgw0007",
+    "z": "rgtab0000000001",
+    "x": 1060,
+    "y": 280,
+    "wires": [],
+    "name": "SpO2",
+    "order": 2,
+    "value": "payload",
+    "valueType": "msg",
+    "width": 3,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "SpO2",
+    "alwaysShowTitle": false,
+    "floatingTitlePosition": "top-left",
+    "units": "%",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "color": "#EA5353",
+        "from": 70
+      },
+      {
+        "color": "#FFC800",
+        "from": 88
+      },
+      {
+        "color": "#5CD65C",
+        "from": 92
+      }
+    ],
+    "min": 70,
+    "max": 100,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "type": "ui-gauge",
+    "group": "rggroupvitals1"
+  },
+  {
+    "id": "rgw0008",
+    "z": "rgtab0000000001",
+    "x": 1070,
+    "y": 320,
+    "wires": [],
+    "name": "Signal quality",
+    "order": 3,
+    "value": "payload",
+    "valueType": "msg",
+    "width": 3,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "Signal quality",
+    "alwaysShowTitle": false,
+    "floatingTitlePosition": "top-left",
+    "units": "/100",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "color": "#EA5353",
+        "from": 0
+      },
+      {
+        "color": "#FFC800",
+        "from": 60
+      },
+      {
+        "color": "#5CD65C",
+        "from": 80
+      }
+    ],
+    "min": 0,
+    "max": 100,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "type": "ui-gauge",
+    "group": "rggroupvitals1"
+  },
+  {
+    "id": "rgw0009",
+    "z": "rgtab0000000001",
+    "x": 1060,
+    "y": 360,
+    "wires": [],
+    "order": 4,
+    "width": 3,
+    "height": 1,
+    "name": "Device state",
+    "label": "State",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "Helvetica",
+    "fontSize": 16,
+    "color": "#717171",
+    "wrapText": false,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "type": "ui-text",
+    "group": "rggroupvitals1"
+  },
+  {
+    "id": "rgw000a",
+    "z": "rgtab0000000001",
+    "x": 1050,
+    "y": 400,
+    "wires": [],
+    "name": "Trend",
+    "label": "HR / SpO2 (last 10 min)",
+    "order": 5,
+    "chartType": "line",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "",
+    "xAxisProperty": null,
+    "xAxisPropertyType": "timestamp",
+    "xAxisType": "time",
+    "xAxisFormat": "",
+    "xAxisFormatType": "auto",
+    "xmin": "",
+    "xmax": "",
+    "yAxisLabel": "",
+    "yAxisProperty": "payload",
+    "yAxisPropertyType": "msg",
+    "ymin": "40",
+    "ymax": "160",
+    "bins": 10,
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "false",
+    "pointRadius": 0,
+    "showLegend": true,
+    "removeOlder": 10,
+    "removeOlderUnit": "60",
+    "removeOlderPoints": "",
+    "colors": [
+      "#0095FF",
+      "#FF0000",
+      "#FF7F0E",
+      "#2CA02C",
+      "#A347E1",
+      "#D62728",
+      "#FF9896",
+      "#9467BD",
+      "#C5B0D5"
+    ],
+    "textColor": [
+      "#666666"
+    ],
+    "textColorDefault": true,
+    "gridColor": [
+      "#e5e5e5"
+    ],
+    "gridColorDefault": true,
+    "width": 12,
+    "height": 6,
+    "className": "",
+    "interpolation": "linear",
+    "type": "ui-chart",
+    "group": "rggroupvitals1"
+  },
+  {
+    "id": "rgn000b",
+    "type": "function",
+    "z": "rgtab0000000001",
+    "x": 800,
+    "y": 320,
+    "wires": [
+      [
+        "rgw0006"
+      ],
+      [
+        "rgw0007"
+      ],
+      [
+        "rgw0008"
+      ],
+      [
+        "rgw0009"
+      ],
+      [
+        "rgw000a"
+      ]
+    ],
+    "name": "split vitals",
+    "func": "const p = msg.payload;\nconst finger = p.fingerDetected === true;\nconst hr   = finger && typeof p.heartRate === 'number' ? p.heartRate : null;\nconst spo2 = finger && typeof p.spo2 === 'number' ? p.spo2 : null;\nconst names = { 1: 'motion', 2: 'saturation', 4: 'low perfusion', 8: 'no beat' };\nconst arts = Object.keys(names).filter(b => p.artifactFlags & b).map(b => names[b]);\nlet state = !finger ? 'no finger' : p.alertMask ? (p.alertLevel === 2 ? 'CRITICAL ALERT' : 'warning') : 'normal';\nif (finger && arts.length) state += ' (' + arts.join(', ') + ')';\nreturn [\n    { payload: hr ?? 0 },\n    { payload: spo2 ?? 70 },\n    { payload: finger ? p.quality : 0 },\n    { payload: state },\n    [hr !== null ? { topic: 'HR (bpm)', payload: hr } : null,\n     spo2 !== null ? { topic: 'SpO2 (%)', payload: spo2 } : null].filter(Boolean)\n];",
+    "outputs": 5,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "rgn000c",
+    "type": "file",
+    "z": "rgtab0000000001",
+    "x": 1060,
+    "y": 460,
+    "wires": [],
+    "name": "roseguard-data.csv",
+    "filename": "roseguard-data.csv",
+    "filenameType": "str",
+    "appendNewline": true,
+    "createDir": true,
+    "overwriteFile": "false",
+    "encoding": "utf8"
+  },
+  {
+    "id": "rgn000d",
+    "type": "function",
+    "z": "rgtab0000000001",
+    "x": 790,
+    "y": 460,
+    "wires": [
+      [
+        "rgn000c"
+      ],
+      [
+        "rgn000c"
+      ]
+    ],
+    "name": "to CSV",
+    "func": "const p = msg.payload;\nconst cols = ['gatewayReceivedAt','seq','deviceMs','heartRate','spo2','fingerDetected','temperature','quality','perfusion','alertMask','alertLevel','artifactFlags','relayLatencyMs','gatewayLossPct'];\nmsg.payload = cols.map(c => p[c] ?? '').join(',');\nif (!context.get('header')) { context.set('header', true); return [{ payload: cols.join(',') }, msg]; }\nreturn [null, msg];",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "rgn000f",
+    "type": "trigger",
+    "z": "rgtab0000000001",
+    "x": 790,
+    "y": 520,
+    "wires": [
+      [
+        "rgn000e"
+      ]
+    ],
+    "name": "watchdog 10 s",
+    "op1": "",
+    "op2": "",
+    "op1type": "nul",
+    "op2type": "payl",
+    "duration": "10",
+    "extend": true,
+    "overrideDelay": false,
+    "units": "s",
+    "reset": "",
+    "bytopic": "all",
+    "topic": "topic",
+    "outputs": 1
+  },
+  {
+    "id": "rgw0010",
+    "z": "rgtab0000000001",
+    "x": 1070,
+    "y": 600,
+    "wires": [],
+    "ui": "rgbase00000001",
+    "position": "top right",
+    "colorDefault": true,
+    "color": null,
+    "displayTime": "8",
+    "showCountdown": true,
+    "outputs": 1,
+    "allowDismiss": true,
+    "allowConfirm": false,
+    "showInput": false,
+    "inputType": "text",
+    "inputLabel": "",
+    "raw": false,
+    "className": "",
+    "name": "alert popup",
+    "type": "ui-notification"
+  },
+  {
+    "id": "rgw0011",
+    "z": "rgtab0000000001",
+    "x": 1050,
+    "y": 640,
+    "wires": [],
+    "name": "alert log",
+    "label": "Alert log",
+    "order": 1,
+    "width": 6,
+    "height": 6,
+    "maxrows": 10,
+    "passthru": false,
+    "autocols": true,
+    "showSearch": false,
+    "deselect": true,
+    "selectionType": "none",
+    "columns": null,
+    "mobileBreakpoint": "sm",
+    "mobileBreakpointType": "defaults",
+    "action": "append",
+    "className": "",
+    "type": "ui-table",
+    "group": "rggroupalerts1"
+  },
+  {
+    "id": "rgn0012",
+    "type": "debug",
+    "z": "rgtab0000000001",
+    "x": 1040,
+    "y": 680,
+    "wires": [],
+    "name": "alerts",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto"
+  },
+  {
+    "id": "rgn0013",
+    "type": "file",
+    "z": "rgtab0000000001",
+    "x": 1070,
+    "y": 720,
+    "wires": [],
+    "name": "roseguard-alerts.csv",
+    "filename": "roseguard-alerts.csv",
+    "filenameType": "str",
+    "appendNewline": true,
+    "createDir": true,
+    "overwriteFile": "false",
+    "encoding": "utf8"
+  },
+  {
+    "id": "rgn0014",
+    "type": "debug",
+    "z": "rgtab0000000001",
+    "x": 1140,
+    "y": 760,
+    "wires": [],
+    "name": "external notify hook (connect email/Telegram here)",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto"
+  },
+  {
+    "id": "rgn0015",
+    "type": "function",
+    "z": "rgtab0000000001",
+    "x": 800,
+    "y": 660,
+    "wires": [
+      [
+        "rgw0010"
+      ],
+      [
+        "rgw0011"
+      ],
+      [
+        "rgn0013"
+      ],
+      [
+        "rgn0014"
+      ]
+    ],
+    "name": "format alert",
+    "func": "const a = msg.payload;\nconst when = new Date(a.gatewayReceivedAt || Date.now()).toLocaleTimeString();\nconst level = a.raised ? (a.level === 2 ? 'CRITICAL' : 'WARNING') : 'cleared';\nconst source = a.source || 'edge node';\nconst row = { time: when, alert: a.label, level, value: a.value, source,\n              'onset->alert (s)': a.raised && a.latencyMs ? (a.latencyMs / 1000).toFixed(1) : '',\n              'relay (ms)': a.relayLatencyMs ?? '' };\nconst popup = a.raised ? { payload: `${level}: ${a.label}${a.value !== '' && a.value !== undefined ? ' (' + a.value + ')' : ''} - ${source}`,\n                           ui_update: { color: a.level === 2 ? '#dc2626' : '#d97706' } } : null;\nconst csv = { payload: [a.gatewayReceivedAt, a.seq ?? '', a.deviceMs ?? '', a.code ?? '', a.label, level, a.value, a.latencyMs ?? '', a.relayLatencyMs ?? '', source].join(',') };\n// Hook for external notification (email / Telegram / SMS): connect output 4\nlet csvOut = [csv];\nif (!context.get('header')) { context.set('header', true); csvOut = [{ payload: 'gatewayReceivedAt,seq,deviceMs,code,label,level,value,latencyMs,relayLatencyMs,source' }, csv]; }\nreturn [popup, { payload: [row] }, csvOut, a.raised ? msg : null];",
+    "outputs": 4,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "rgn000e",
+    "type": "function",
+    "z": "rgtab0000000001",
+    "name": "watchdog alert",
+    "func": "msg.payload = { type: 'alert', label: 'No data from edge node for 10 s (BLE link or phone relay down)', level: 1, raised: true, source: 'gateway', value: '', gatewayReceivedAt: Date.now() };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1000,
+    "y": 520,
+    "wires": [
+      [
+        "rgn0015"
+      ]
+    ]
+  },
+  {
+    "id": "rgw0016",
+    "z": "rgtab0000000001",
+    "x": 1050,
+    "y": 840,
+    "wires": [],
+    "name": "performance",
+    "label": "Edge node + link",
+    "order": 1,
+    "width": 6,
+    "height": 8,
+    "maxrows": 0,
+    "passthru": false,
+    "autocols": true,
+    "showSearch": false,
+    "deselect": true,
+    "selectionType": "none",
+    "columns": null,
+    "mobileBreakpoint": "sm",
+    "mobileBreakpointType": "defaults",
+    "action": "replace",
+    "className": "",
+    "type": "ui-table",
+    "group": "rggroupperf001"
+  },
+  {
+    "id": "rgn0017",
+    "type": "function",
+    "z": "rgtab0000000001",
+    "x": 800,
+    "y": 840,
+    "wires": [
+      [
+        "rgw0016"
+      ]
+    ],
+    "name": "performance table",
+    "func": "const s = msg.payload;\nconst lat = (flow.get('relayLatency') || []).slice().sort((a, b) => a - b);\nconst pct = q => lat.length ? lat[Math.min(lat.length - 1, Math.ceil(q * lat.length) - 1)] : null;\nconst last = flow.get('lastData') || {};\nconst f = (v, d = 1, u = '') => (v === null || v === undefined || Number.isNaN(v)) ? '--' : Number(v).toFixed(d) + u;\nmsg.payload = [\n    { metric: 'Sample rate (device)',        value: f(s.samplesPerSec, 1, ' Hz') },\n    { metric: 'DSP time / sample avg | max',  value: s.procAvgUs + ' | ' + s.procMaxUs + ' µs' },\n    { metric: 'Main loop avg | max',          value: f(s.loopAvgUs / 1000, 1) + ' | ' + f(s.loopMaxUs / 1000, 0, ' ms') },\n    { metric: 'FIFO max depth',               value: s.fifoMax + ' / 32' },\n    { metric: 'Free heap (min)',              value: f(s.freeHeap / 1024, 0) + ' kB (' + f(s.minFreeHeap / 1024, 0) + ' kB)' },\n    { metric: 'Beats accepted / rejected',    value: s.beatsOk + ' / ' + s.beatsRejected },\n    { metric: 'BLE RTT avg | p95 (phone)',    value: f(s.rttAvgMs) + ' | ' + f(s.rttP95Ms, 1, ' ms') },\n    { metric: 'BLE packet loss (phone)',      value: f(s.packetLossPct, 2, ' %') },\n    { metric: 'End-to-end loss (gateway)',    value: f(last.gatewayLossPct, 2, ' %') },\n    { metric: 'Relay latency p50 | p95',      value: f(pct(0.5), 0) + ' | ' + f(pct(0.95), 0, ' ms') },\n];\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  }
+]
