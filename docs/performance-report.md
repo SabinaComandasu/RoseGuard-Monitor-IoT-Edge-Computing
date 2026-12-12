@@ -73,15 +73,34 @@ distance. Note the distance at which the gateway watchdog fires.
 ## 4. Results
 
 ### 4.1 Edge node real-time performance (T2)
-_Paste the "Edge node real-time performance" table._
+
+**Measured, real sensor at rest, 12 Dec 2026, 17:43–17:53** (10.5 min, 626
+data packets). Firmware `SIMULATE=0`; LED current 12.6 mA (`0x3F`); ADC range
+8192 nA. Finger held on the sensor with an elastic band. Log:
+`logs/real-rest-serial.txt`.
 
 | Metric | Mean | Worst |
 |---|---|---|
-| Sample rate (Hz) | TBD | TBD |
-| DSP time per sample (µs) | TBD | TBD |
-| Main loop period (ms) | TBD | TBD |
-| MAX30102 FIFO depth (of 32) | TBD | TBD |
-| Free heap (kB) | TBD | TBD |
+| Sample rate (Hz) | 25.9 | 25.6 |
+| DSP time per sample (µs) | 3 | 24 |
+| Main loop period (ms) | 7.2 | 76 |
+| MAX30102 FIFO depth (of 32) | 2 | 2 |
+| Free heap (kB) | 121 | 121 |
+
+* **Real-time budget:** a new sample arrives every ≈ 39 ms; the DSP needs
+  3 µs on average (24 µs worst), i.e. < 0.1 % of the budget.
+* **FIFO head-room:** at most 2 of 32 slots were used, so no samples were
+  lost. No alarm sounded in this session; the worst loop with an alarm
+  (634 ms, T1) corresponds to ≈ 16 samples, which still fits the FIFO.
+* **Sensor setup findings:**
+  - At the original 7.2 mA LED current the pulse signal was weak (quality
+    30–40, implausible HR values).
+  - At 12.6 mA with the 4096 nA ADC range, the IR channel saturated
+    (raw = 262143, correctly flagged as an artifact).
+  - The final setting (12.6 mA, 8192 nA range) gives IR ≈ 134 000 and
+    RED ≈ 105 000 counts.
+  - The largest single improvement came from fixing the finger with an
+    elastic band (steady, light pressure).
 
 Flash / RAM usage from the Arduino IDE build output: _TBD bytes program
 storage, TBD bytes dynamic memory_.
@@ -193,19 +212,57 @@ must be confirmed with the real sensor (T2, metric M4).
 **Measured (T4, real):** _TBD._
 
 ### 4.4 Accuracy vs. reference (T2)
-| Signal | N pairs | MAE | Bias (mean diff) | Limits of agreement (±1.96 SD) |
-|---|---|---|---|---|
-| HR (bpm) | TBD | TBD | TBD | TBD |
-| SpO2 (%) | TBD | TBD | TBD | TBD |
 
-Note: the SpO2 calibration contains an empirical offset (`SPO2_OFFSET = 12`)
-for the MAX30102 clone used. Report it, and its effect on the bias, here.
+Same session as 4.1. One subject at rest, seated. Reference: a commercial
+fingertip pulse oximeter on the other hand, read every 30 s (21 readings,
+17:43:00–17:53:00, `logs/reference-readings.csv`). Each reading is paired with
+the device packet closest in time (≤ 2 s). Computed with
+`node tools/compare-reference.mjs logs/real-rest-serial.txt logs/reference-readings.csv`.
+
+| Signal | N pairs | MAE | Bias (device − ref) | SD | 95 % limits of agreement | RMSE |
+|---|---|---|---|---|---|---|
+| HR (bpm), all pairs | 21 | 4.6 | −0.3 | 7.7 | −15.3 … 14.8 | 7.5 |
+| HR (bpm), excluding 2 outliers* | 19 | 2.8 | −2.6 | 2.6 | −7.6 … 2.4 | – |
+| SpO2 (%), firmware as built (`SPO2_OFFSET = 12`) | 21 | 3.6 | +3.6 | 0.7 | +2.2 … +5.1 | 3.7 |
+| SpO2 (%), recalibrated offset, leave-one-out | 21 | 1.2 | 0.0 | 1.4 | −2.8 … 2.8 | 1.4 |
+
+\* Two device readings (121 bpm at 17:49:30, 102 bpm at 17:52:00) were far
+from the reference (97 and 83 bpm). Both had quality = 60, exactly at the
+gating threshold. The 17:52:00 one also had an unusually high perfusion index
+(0.96 %), consistent with a pressure change. They are not removed from the
+"all pairs" row.
+
+**HR: systematic −2.9 % bias, explained.**
+* The firmware timestamps samples assuming exactly 25.0 Hz (40 ms per sample).
+* The MAX30102's internal oscillator was measured at **25.9 Hz** (range
+  25.6–26.2, from the on-device sample counter, metric M1).
+* Every inter-beat interval is therefore over-estimated by ≈ 3.5 %, and HR
+  under-estimated by the same amount.
+* The measured bias without outliers is −2.6 bpm (−2.9 %), in line with this.
+* Fix: derive the sample period from the measured sample rate instead of a
+  constant (see Discussion).
+
+**SpO2: calibration offset.**
+* With the original empirical offset (+12) the device read 100 % for the whole
+  session (clamped), while the reference read 95–98 %.
+* The measured ratio of ratios was R = 0.34–0.63 (mean 0.48).
+* Keeping the firmware curve shape and fitting only the offset gives
+  **`SPO2_OFFSET = −2.3`**, and a leave-one-out MAE of 1.2 %.
+* Limits: one subject, a narrow reference range (95–98 %), and a consumer
+  reference device. Only the offset can be identified; the slope cannot. This
+  is a sensor-specific calibration, not a clinical validation.
 
 ### 4.5 Artifact removal (T2 vs. T3)
-| Condition | Beats rejected (%) | Time flagged motion (%) | Mean quality | False alerts |
-|---|---|---|---|---|
-| At rest | TBD | TBD | TBD | TBD |
-| With motion | TBD | TBD | TBD | TBD |
+
+| Condition | Beats rejected (%) | Time flagged motion (%) | Time quality ≥ 60 (%) | Mean quality | False alerts |
+|---|---|---|---|---|---|
+| At rest (T2, 17:43–17:53) | 22.8 (166 of 728) | 1.2 | 84.2 | 82.4 | 0 |
+| With motion (T3) | TBD | TBD | TBD | TBD | TBD |
+
+At rest, about one beat in five is rejected by the IBI-median check. This is
+expected at the low perfusion of this setup (mean PI 0.34 %, a mean-absolute
+AC/DC measure), where dicrotic notches and noise sometimes pass the peak
+detector. The rejection stops them from entering the HR average.
 
 ## 5. Discussion (to write)
 * Is the DSP well within its real-time budget (40 ms per sample)?
