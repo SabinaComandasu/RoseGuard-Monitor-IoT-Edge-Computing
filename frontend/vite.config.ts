@@ -6,7 +6,7 @@ import vueDevTools from 'vite-plugin-vue-devtools'
 
 // https://vite.dev/config/
 export default defineConfig(({ command }) => ({
-  base: command === 'build' ? '/RoseGuard-Monitor/' : '/',
+  base: command === 'build' ? '/RoseGuard-Monitor-IoT-Edge-Computing/' : '/',
   plugins: [
     vue(),
     vueDevTools(),

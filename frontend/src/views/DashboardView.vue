@@ -2,6 +2,7 @@
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { playPop } from '@/composables/usePopSound'
 import LiveReadingCard from '@/components/LiveReadingCard.vue'
+import EdgeNodePanel from '@/components/EdgeNodePanel.vue'
 import KpiCard from '@/components/KpiCard.vue'
 import { generateDashboardPdf } from '@/services/pdfGenerator'
 import { useReportsStore } from '@/stores/reports'
@@ -23,13 +24,15 @@ const lastUpdated = computed(() => bioStore.lastUpdated ?? '--')
 
 const spo2Status  = computed(() => {
   if (spo2.value === null) return 'unknown'
-  if (spo2.value < 90)    return 'critical'
-  if (spo2.value < 95)    return 'warning'
+  // same thresholds as the on-device alert engine (firmware/RoseGuardEdgeNode/config.h)
+  if (spo2.value < 88)    return 'critical'
+  if (spo2.value < 92)    return 'warning'
   return 'normal'
 })
 const hrStatus = computed(() => {
   if (heartRate.value === null) return 'unknown'
-  if (heartRate.value < 50 || heartRate.value > 110) return 'warning'
+  if (heartRate.value < 40 || heartRate.value > 150) return 'critical'
+  if (heartRate.value < 50 || heartRate.value > 120) return 'warning'
   return 'normal'
 })
 const tempStatus = computed(() => {
@@ -571,6 +574,12 @@ const clockTime = computed(() =>
         </span>
       </div>
     </Transition>
+
+    <!-- Edge node: on-device alerts, signal quality, BLE link + performance -->
+    <p class="section-title animate-section" style="margin-top: 32px; --s-delay: 0.3s">Edge Node</p>
+    <div class="animate-section" style="--s-delay: 0.3s">
+      <EdgeNodePanel />
+    </div>
 
     <!-- Health KPIs -->
     <p class="section-title animate-section" style="margin-top: 32px; --s-delay: 0.32s">Health KPIs</p>
