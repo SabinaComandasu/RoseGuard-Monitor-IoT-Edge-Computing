@@ -1,5 +1,5 @@
 node_modules/
-.config.*.json
+.config.*
 .flows*.backup
 flows_cred.json
 .flows_cred.json

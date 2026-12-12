@@ -13,6 +13,21 @@
 #define SIMULATE 0
 #endif
 
+// ---------- MAX30102 LED drive ----------
+// LED pulse amplitude register value, 0.2 mA per step (0x24 = 7.2 mA,
+// 0x3F = 12.6 mA, 0x5F = 19 mA). Brighter = stronger pulse signal (higher
+// perfusion index) until the ADC saturates (raw >= 262000, flagged as artifact).
+#define LED_CURRENT_RED    0x3F
+#define LED_CURRENT_IR     0x3F
+
+// ADC full-scale range: 0 = 2048 nA, 1 = 4096 nA, 2 = 8192 nA, 3 = 16384 nA.
+// At 12.6 mA the IR channel saturated with range 1 (raw 262143, measured
+// 12 Dec 2026), so range 2 is used: same LED power, half the counts.
+#define ADC_RANGE          2
+
+// Print a raw-signal debug line "R,irRaw,redRaw,irDC,redDC,acIR,acRed" every second on serial
+#define DEBUG_RAW          1
+
 // ---------- Alert thresholds (rule-based) ----------
 #define SPO2_WARN          92     // %  - below -> warning
 #define SPO2_CRIT          88     // %  - below -> critical

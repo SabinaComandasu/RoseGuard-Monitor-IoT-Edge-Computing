@@ -189,9 +189,9 @@ void max30102Init() {
   max_w8(REG_MODE_CFG, 0x40);
   delay(100);
   max_w8(REG_FIFO_CFG, 0x50);  // SMP_AVE=4 samples + FIFO rollover
-  max_w8(REG_SPO2_CFG, 0x27);  // ADC 4096 nA, 100 sps, 411 us pulse
-  max_w8(REG_LED1_PA, 0x24);   // ~7 mA - start low to avoid ADC saturation
-  max_w8(REG_LED2_PA, 0x24);
+  max_w8(REG_SPO2_CFG, (ADC_RANGE << 5) | 0x07);  // ADC range (config.h), 100 sps, 411 us pulse
+  max_w8(REG_LED1_PA, LED_CURRENT_RED);   // see config.h
+  max_w8(REG_LED2_PA, LED_CURRENT_IR);
   max_w8(REG_MODE_CFG, 0x03);  // SpO2 mode (RED + IR)
   delay(50);
 }
@@ -590,6 +590,10 @@ void loop() {
     uint8_t n = alerts.update(currentBpm(), currentSpo2(), finger, quality, now, events);
     for (uint8_t i = 0; i < n; i++) sendAlert(events[i], now);
     sendData(mlxObjC, now);
+#if DEBUG_RAW
+    Serial.printf("R,%lu,%lu,%.0f,%.0f,%.1f,%.1f\n",
+      (unsigned long)lastIR, (unsigned long)lastRed, dcIR, dcRed, acIR, acRed);
+#endif
 
     if (n > 0) {
       bool anyRaised = false;
