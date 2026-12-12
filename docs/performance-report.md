@@ -87,13 +87,42 @@ Flash / RAM usage from the Arduino IDE build output: _TBD bytes program
 storage, TBD bytes dynamic memory_.
 
 ### 4.2 BLE link (T2, T5)
+
+**Measured end-to-end chain test, 12 Dec 2026** (firmware `SIMULATE=1`;
+ESP32 → BLE → web app in a Chromium browser on a Windows 11 laptop →
+Node-RED on the same laptop). The board was USB-powered from the laptop,
+so it was within cable length. Logs: `logs/app-session.csv` (web-app export),
+`logs/nodered-data.csv`, `logs/nodered-alerts.csv`.
+
+| Hop | Metric | Result |
+|---|---|---|
+| ESP32 ↔ browser (BLE) | Round-trip time, 68 pings | mean 94.3 ms, SD 20.5, p50 90.2, p95 123.2, max 185.9 ms |
+| ESP32 → browser (BLE) | One-way estimate (RTT / 2) | ≈ 47 ms |
+| ESP32 → browser (BLE) | Packet loss, 330 data packets over 5.7 min | 0 (0.00 %) |
+| Browser → Node-RED (HTTP) | Relay latency, 351 packets | mean 3.1 ms, p50 3, p95 4, max 19 ms |
+| ESP32 → Node-RED (end to end) | Packet loss (device seq 841–1191) | 0 (0.00 %) |
+| ESP32 → Node-RED (end to end) | Alerts delivered | 10/10 events logged at the gateway (5 raised, 5 cleared) |
+
+The BLE RTT includes the ESP32 main-loop delay before the ping reply is sent
+(loop period ≈ 6 ms; longer while an alarm sound plays). This explains the
+max of 186 ms.
+
+During the same run, the edge node again detected every scenario anomaly at
+the expected latency (SpO2 low: 10.1 s onset → alert, 3×; HR high: 15.2 s,
+2× in the app log plus 1 more at the gateway), with no alert during the
+motion phases. Device stats: 25.0 Hz mean sample rate (22.0 worst window),
+DSP 3 µs / sample (17 µs max), free heap 117 kB (min 115 kB), 3.8 % of
+beats rejected.
+
+Range test (T5), still to do:
+
 | Distance | RTT mean (ms) | RTT p95 (ms) | Packet loss (%) |
 |---|---|---|---|
-| 0.5 m | TBD | TBD | TBD |
+| USB cable length (above) | 94.3 | 123.2 | 0.00 |
 | 3 m | TBD | TBD | TBD |
 | 6 m | TBD | TBD | TBD |
 
-Phone → Node-RED latency p50 / p95: _TBD / TBD ms_.
+Range test needs the board on battery / power bank.
 
 ### 4.3 Alert performance
 **Design values** (from the configuration, not measured):
