@@ -101,8 +101,65 @@ alert latency ≥ persistence window (SpO2 10 s, HR 15 s) plus the smoothing
 lag of the HR/SpO2 averages (EMA α = 0.1 per beat ≈ 10 beats), evaluated at
 1 Hz.
 
-**Measured (T1, simulation):** _paste the "Alerts" and "Alert correctness"
-tables._
+**Measured (T1, simulation), 12 Dec 2026.** ESP32 Dev Module, Arduino-ESP32
+core 3.3.7, firmware `38b98d8` built with `SIMULATE=1`. Serial log of 6.0 min
+(349 data packets, 2¼ scenario cycles): `logs/sim-serial.txt`, analysed with
+`tools/analyze-session.mjs`.
+
+Alert events:
+
+| Device time (s) | Alert | Event | Level | Value | Onset → alert (s) |
+|---|---|---|---|---|---|
+| 313.8 | HR high | cleared | - | 110 bpm | - |
+| 366.3 | SpO2 low | raised | critical | 86 % | 10.1 |
+| 395.9 | SpO2 low | cleared | - | 96 % | - |
+| 434.3 | HR high | raised | warning | 135 bpm | 15.2 |
+| 473.1 | HR high | cleared | - | 114 bpm | - |
+| 526.6 | SpO2 low | raised | critical | 86 % | 10.1 |
+| 555.2 | SpO2 low | cleared | - | 96 % | - |
+| 593.6 | HR high | raised | warning | 135 bpm | 15.2 |
+| 633.4 | HR high | cleared | - | 114 bpm | - |
+
+(The first event clears an HR alert raised in the cycle before the recording
+started.)
+
+Detection against the simulated ground truth:
+
+| Phase | Starts at (s) | Expected alert | Detected | Phase start → alert (s) |
+|---|---|---|---|---|
+| desaturation | 350 | SpO2 low | yes | 16.2 |
+| tachycardia | 410 | HR high | yes | 24.2 |
+| desaturation | 510 | SpO2 low | yes | 16.2 |
+| tachycardia | 570 | HR high | yes | 23.2 |
+
+* **Sensitivity:** 4/4 anomaly episodes detected. **False alerts:** 0.
+  **Motion-artifact episodes:** 3, with 0 alerts raised during them.
+* **Latency breakdown:** phase start → alert = smoothing lag (≈ 6 s for SpO2,
+  ≈ 8–9 s for HR, until the average crosses the threshold) + persistence
+  window (10.1 s / 15.2 s measured on the device, against 10 s / 15 s
+  configured; the extra ≈ 0.1–0.2 s comes from the 1 Hz evaluation).
+* **Repeatability:** the two cycles gave the same latencies to within 1 s.
+* **Every alert cleared** once the value was back past the hysteresis margin.
+* **HR during motion:** during the motion phase the HR estimate stays frozen
+  at its last valid value (135 bpm), because artifact beats are rejected.
+  The HR-high alert therefore stays latched through the motion phase and
+  clears ≈ 20 s after it, as the average converges back to 75 bpm.
+
+Edge-node performance during the same run (simulation; the MAX30102 FIFO is
+not used, so FIFO depth is not meaningful here):
+
+| Metric | Mean | Worst |
+|---|---|---|
+| Sample rate (Hz) | 25.0 | 23.2 |
+| DSP time per sample (µs) | 3 | 13 |
+| Main loop period (ms) | 5.95 | 633 |
+| Free heap (kB) | 121 | 121 (min ever 121) |
+
+Beats accepted / rejected by the artifact filter: 858 / 33 (3.7 %), mostly
+at the 75 → 135 bpm step, until the IBI median adapts. 0 packets lost out of
+349. The worst-case loop time (633 ms) is the blocking critical-alarm sound
+pattern. It is below the 1.28 s that would overflow the sensor FIFO; this
+must be confirmed with the real sensor (T2, metric M4).
 
 **Measured (T4, real):** _TBD._
 
