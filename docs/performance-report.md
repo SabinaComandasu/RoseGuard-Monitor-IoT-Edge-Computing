@@ -53,6 +53,10 @@ Scenario (repeats every 160 s): normal 75 bpm / 97 % → **desaturation to 86 %*
 1. `SIMULATE 0`, upload, connect the web app, start Node-RED.
 2. Sit still, with the finger on the sensor and the reference oximeter on the
    other hand. Run for 10 min.
+   Place the **pad** of the finger flat on the sensor, not the fingertip:
+   the pad covers both LEDs and the photodiode with steady pressure, while
+   the tip gives a weaker, less stable signal. (This applies to every
+   real-sensor test: T2, T3, T4.)
 3. Every 30 s, note the device HR/SpO2 and the reference values (20 pairs).
 4. Export the session CSV from the dashboard and keep the Node-RED CSV files.
 
