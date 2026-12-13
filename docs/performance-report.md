@@ -1,22 +1,25 @@
 # Real-time performance report: RoseGuard Health Monitoring Edge Node
 
-> **Status: template.** The procedure, metrics and tooling are ready. Every
-> cell marked _TBD_ must be filled with numbers **measured on the real
-> device**. Run each test, then paste the tables printed by
-> `node tools/analyze-session.mjs <logs>` into the results sections.
+> **Status:** tests T1–T4 were measured on the real device on 12–13 Dec 2026
+> (results in section 4, discussion in section 5). Still open, marked _TBD_:
+> the BLE range test (T5, needs battery power), the flash/RAM figures from
+> the build output, and the exact browser and reference-oximeter models.
+> Logs are in `logs/` (not committed); tables come from
+> `tools/analyze-session.mjs` and `tools/compare-reference.mjs`.
 
 ## 1. Setup
 
 | Item | Value |
 |---|---|
-| MCU | ESP32 (dual-core Xtensa LX6, 240 MHz), Arduino core 3.x |
+| MCU | ESP32 Dev Module (dual-core Xtensa LX6, 240 MHz), Arduino-ESP32 core 3.3.7 |
 | Sensors | MAX30102 (RED/IR PPG), MLX90614 (IR temperature) |
 | Output | SSD1306 128×64 OLED, speaker (differential drive on GPIO 25/26) |
-| Sampling | 100 sps, 4-sample averaging → 25 Hz effective |
-| BLE client | _TBD (phone model / browser + version)_ |
-| Gateway | Node-RED _TBD version_ + Dashboard 2.0, on _TBD (laptop / Raspberry Pi)_ |
-| Reference device | _TBD (commercial fingertip pulse oximeter model)_ |
-| Firmware commit | _TBD_ |
+| Sampling | 100 sps, 4-sample averaging → nominally 25 Hz; measured 25.9 Hz |
+| Sensor settings (final) | LED current 12.6 mA (RED and IR), ADC range 8192 nA, finger held with an elastic band |
+| BLE client | Chromium browser (Web Bluetooth) on a Windows 11 laptop. _TBD: exact browser and version_ |
+| Gateway | Node-RED 5.0.10 + FlowFuse Dashboard 1.39.0, on the same laptop |
+| Reference device | Commercial fingertip pulse oximeter. _TBD: model_ |
+| Firmware | `38b98d8` (T1, chain test), `15b749e` (T2, 12 Dec), `ab0438d` (T2b, T3, T4: with fixes) |
 
 ## 2. Metrics and how they are measured
 
@@ -396,12 +399,137 @@ detector. The rejection stops them from entering the HR average.
   - Seed the HR average from the median of those beats instead of the
     first one.
 
-## 5. Discussion (to write)
-* Is the DSP well within its real-time budget (40 ms per sample)?
-* Do the blocking buzzer patterns endanger the FIFO (M4)?
-* Trade-off between alert latency and false alarms (persistence, gating).
-* Limits: clone-sensor calibration, finger-clip vs. wrist placement, no
-  medical-grade validation.
-* Future work: small on-device classifier (normal / artifact / anomaly) on
-  the features already computed (HR, IBI variability, PI, quality); a
-  power-consumption measurement.
+## 5. Discussion
+
+### 5.1 Real-time budget
+The edge pipeline is far from its limits.
+* A new sample arrives every ≈ 39 ms (25.9 Hz).
+* The full per-sample DSP takes 3–4 µs on average, 24 µs worst, across all
+  real-sensor sessions (4.1, 4.4b). That is under 0.1 % of the sample
+  period on one core.
+* Free heap stayed at 115–121 kB in every session, with no downward trend,
+  so there is no sign of a leak.
+* The resources that limit the design are not CPU or memory. They are:
+  - the blocking sound routines (5.2),
+  - the 1 Hz evaluation rate of the alert rules (5.3),
+  - the quality of the optical signal itself (5.4).
+
+There is enough head-room to add more on-device processing (for example
+the classifier in 5.6) without changing the hardware.
+
+### 5.2 Blocking alarm patterns and the sensor FIFO
+* The buzzer is driven by busy-waiting, so the main loop stalls while a
+  pattern plays: up to 584–634 ms in T1, T3 and T4.
+* The MAX30102 buffers 32 samples (≈ 1.24 s at 25.9 Hz), so a stall is
+  harmless as long as it stays well below that.
+* Measured with the real sensor while the HR-high alarm repeated (T4), the
+  FIFO peaked at 15 of 32 samples. No samples were lost, and the sample
+  clock kept beat timing exact across the burst.
+* The margin is roughly 2×. It would shrink if longer sound patterns were
+  added.
+* A non-blocking tone generator (LEDC PWM on a timer) would remove the stall
+  entirely and is the cleaner long-term design.
+* The stalls also justify discarding stalled windows in the sample-rate
+  measurement (4.4b).
+
+### 5.3 Alert latency vs. false alarms
+Three mechanisms decide when an alert fires: persistence (10 s for SpO2,
+15 s for HR), hysteresis, and quality gating.
+* **Persistence:** the measured on-device latency matched the configuration
+  every time (10.1 s and 15.1–15.2 s, T1 and T4). End-to-end, from the
+  anomaly starting to the alert, it takes 16 s for SpO2 and 23–24 s for HR
+  in simulation. The difference is the time the smoothed average needs to
+  cross the threshold.
+* **Hysteresis:** in T4 the HR hovered at 117–121 bpm for over 1.5 min. The
+  alert stayed latched and cleared once, at 115 bpm, instead of toggling on
+  and off.
+* **Quality gating:** across 3 simulated motion episodes and 14 real
+  movement bursts (T1, T3), no alert was raised during motion.
+
+The cost is latency. A 15–25 s delay is acceptable for a wellness wearable
+watching sustained tachycardia or desaturation, but it is not suitable for
+events that need an immediate response.
+
+T3 also showed that the layers depend on each other. After a finger
+re-acquisition, a spurious HR of up to 194 bpm passed the quality gate for
+11 s (4.5), and only the 15 s persistence window prevented a false alarm.
+The persistence window is therefore not only a noise filter; in practice it
+is a safety margin for weaknesses elsewhere in the pipeline. Shortening it to
+reduce latency would expose those weaknesses. The proposed warm-up after
+re-acquisition (4.5) would make the artifact filter carry its own weight.
+
+### 5.4 Signal acquisition is the dominant factor
+The largest improvements in this project did not come from algorithms.
+* **Fixing the finger with an elastic band** raised mean quality from
+  ≈ 30–40 to ≈ 80–88 and made the HR plausible.
+* **Choosing the LED current and ADC range together:**
+  - 7.2 mA gave a weak signal.
+  - 12.6 mA at a 4096 nA range saturated the IR channel. The artifact filter
+    flagged this correctly; without the flag it would have silently
+    produced nonsense.
+  - 12.6 mA at 8192 nA worked.
+* **Even in the best setup, perfusion stayed low** (mean PI 0.34–0.62 %).
+  17–24 % of beats were rejected at rest, so the IBI-median check is
+  essential rather than cosmetic.
+
+A finger clip or a wrist enclosure with consistent pressure, plus shielding
+from ambient light, would help more than further tuning of the DSP.
+
+### 5.5 Accuracy and its limits
+* **HR:** after the sample-rate fix, MAE was 2.3 bpm at rest and 2.7 bpm
+  during exercise recovery (112–148 bpm), with bias +1.7 to +2.4 bpm.
+  - The −2.9 % bias found first was not an algorithm problem. It came from
+    an assumption that the sensor runs at exactly 25 Hz, while its
+    oscillator ran at 25.9 Hz.
+  - Measuring the real rate on the device removed it. This is the kind of
+    error that only appears against a reference device; simulation could
+    never show it.
+* **SpO2:** the original empirical offset (+12) made the device read 100 %
+  permanently.
+  - Fitting only the offset on one session (−2.3) and testing it on an
+    independent session gave MAE 0.9 % and bias +0.7 %, within the
+    reference's 1 % resolution.
+  - The calibration is limited:
+    - one subject;
+    - reference values only between 95 % and 99 %;
+    - only the offset could be identified, not the slope;
+    - with this offset the curve peaks at ≈ 97.7 %, so the device cannot
+      report higher values and under-reads slightly at 98–99 % (T4).
+  - A proper calibration needs several subjects and a controlled range of
+    SpO2 values. That requires clinical equipment and supervision, and was
+    deliberately not attempted.
+* **Reference device:** a consumer fingertip oximeter, read manually every
+  30 s. It has its own error (typically ±2 % SpO2, ±2–3 bpm), so the
+  agreement figures are an upper bound on what can be claimed. None of the
+  results amount to a medical validation.
+
+### 5.6 Edge vs. gateway responsibilities
+* **On the edge:** all decisions. Detection, alerting and the local alarm
+  worked with no phone or network (T1, T4).
+* **On the phone and gateway:** relay, visualisation, logging and the link
+  watchdog.
+* **Link performance** (4.2): BLE round-trip ≈ 94 ms, browser → Node-RED
+  ≈ 3 ms, 0 % loss over the chain, and 10/10 alert events delivered. This is
+  negligible next to the 10–15 s alert persistence, so relaying adds no
+  meaningful delay to the alert.
+* **Remaining gap:** the link watchdog only exists on the gateway. If the
+  phone goes away, the wearable still alarms locally but nobody else is
+  told. Buffering alerts on the device and re-sending them after reconnect
+  would close this.
+
+### 5.7 Future work
+1. **Warm-up after finger re-acquisition** (4.5): ≥ 4 consistent beats
+   before reporting HR, and seed the average from their median.
+2. **Non-blocking alarm output** (LEDC PWM), removing the 0.6 s loop stalls.
+3. **A small on-device classifier** (normal / artifact / anomaly) on features
+   the firmware already computes: HR, IBI variability, perfusion index,
+   quality and the artifact flags. Labelled data now exists from T1–T4. With
+   the measured < 0.1 % CPU load, even a small decision tree or logistic
+   model fits easily.
+4. **SpO2 slope calibration** over a wider range, under controlled
+   conditions (5.5).
+5. **Power measurement and battery operation:** current draw in idle,
+   streaming and alarm states, and the BLE range test (T5), which needs the
+   board on a battery.
+6. **Mechanical design:** a clip or wrist enclosure with constant pressure
+   and light shielding (5.4).
