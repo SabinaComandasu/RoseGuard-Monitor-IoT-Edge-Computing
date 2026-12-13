@@ -1,0 +1,22 @@
+RoseGuard Monitor - how to run
+==============================
+
+1. Unzip the whole folder somewhere (for example Desktop). Do not run it from inside the zip.
+2. Double-click RoseGuard.exe.
+   - If Windows says "Windows protected your PC", click "More info" -> "Run anyway".
+   - If the firewall asks, click "Allow".
+3. Microsoft Edge opens the dashboard by itself (http://localhost:5032).
+   Keep the black RoseGuard window open while you use the app. Close it to stop everything.
+4. Turn on the RoseGuard device, click "Connect" on the dashboard and pick "RoseGuard-Edge".
+   Bluetooth must be on. Use Edge or Chrome (other browsers have no Web Bluetooth).
+
+Node-RED gateway (starts automatically):
+   dashboard: http://localhost:1880/dashboard/roseguard
+   editor:    http://localhost:1880/
+   CSV logs:  nodered\roseguard-data.csv and nodered\roseguard-alerts.csv
+
+AI features (AI Health, history and journal analysis) need a free Groq key:
+   get one at https://console.groq.com/keys, open settings.json in this folder,
+   paste it between the quotes ("GroqKey": "gsk_..."), save, restart RoseGuard.exe.
+
+Your data (profile and readings) is stored in %LOCALAPPDATA%\RoseGuard.

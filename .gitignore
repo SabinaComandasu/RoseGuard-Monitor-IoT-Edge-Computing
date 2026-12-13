@@ -22,3 +22,7 @@ Thumbs.db
 
 # Session logs for the performance report
 logs/
+
+# Windows package build output
+dist-windows/
+frontend/.env.portable.local

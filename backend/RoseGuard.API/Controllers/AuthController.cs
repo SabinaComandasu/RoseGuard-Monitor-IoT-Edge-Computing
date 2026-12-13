@@ -22,7 +22,7 @@ public class AuthController(AppDbContext db, TokenService tokens, IConfiguration
     [HttpPost("local")]
     public async Task<IActionResult> Local()
     {
-        if (!env.IsDevelopment()) return NotFound();
+        if (!env.IsDevelopment() && !config.GetValue<bool>("Portable")) return NotFound();
 
         var cfg   = config.GetSection("LocalUser");
         var email = (cfg["Email"] ?? PlaceholderEmail).ToLowerInvariant();

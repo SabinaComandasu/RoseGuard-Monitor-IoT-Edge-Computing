@@ -7,7 +7,7 @@ import { useUserStore } from '@/stores/user'
 import { useReportsStore } from '@/stores/reports'
 import { generateDashboardPdf } from '@/services/pdfGenerator'
 
-const GROQ_KEY = import.meta.env.VITE_GROQ_KEY
+import { GROQ_KEY } from '@/services/runtimeConfig'
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
 
 const route        = useRoute()

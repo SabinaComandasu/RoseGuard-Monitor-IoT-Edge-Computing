@@ -6,11 +6,30 @@ using RoseGuard.API.Data;
 using RoseGuard.API.Hubs;
 using RoseGuard.API.Services;
 
-var builder = WebApplication.CreateBuilder(args);
+using System.Text.Json;
+using RoseGuard.API;
+
+// The packaged exe can be started from any folder, so anchor it to its own directory.
+var isDev = string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase);
+var builder = WebApplication.CreateBuilder(isDev
+    ? new WebApplicationOptions { Args = args }
+    : new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
+
+var portable = builder.Configuration.GetValue<bool>("Portable");
+if (portable) PortableMode.Configure(builder);
+if (portable && PortableMode.AlreadyRunning())
+{
+    PortableMode.OpenBrowser();
+    return;
+}
 
 // ── Database ────────────────────────────────────────────────
 builder.Services.AddDbContext<AppDbContext>(opt =>
-    opt.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+{
+    var cs = builder.Configuration.GetConnectionString("Default");
+    if (portable) opt.UseSqlite(cs);
+    else          opt.UseNpgsql(cs);
+});
 
 // ── JWT Auth ────────────────────────────────────────────────
 var jwtKey = builder.Configuration["Jwt:Key"]!;
@@ -68,7 +87,28 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
+if (portable)
+{
+    using (var scope = app.Services.CreateScope())
+        scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
+
+    // Runtime settings for the web app (the Groq key comes from settings.json, never from the build).
+    app.MapGet("/config.js", (IConfiguration c) => Results.Text(
+        "window.ROSEGUARD_CONFIG = " + JsonSerializer.Serialize(new { groqKey = c["GroqKey"] ?? "" }) + ";",
+        "application/javascript"));
+
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
+
 app.MapControllers();
 app.MapHub<BiometricHub>("/hubs/biometrics");
+
+if (portable)
+{
+    app.MapFallbackToFile("index.html");
+    PortableMode.StartNodeRed(app);
+    app.Lifetime.ApplicationStarted.Register(PortableMode.OpenBrowser);
+}
 
 app.Run();

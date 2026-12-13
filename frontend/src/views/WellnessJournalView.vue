@@ -8,7 +8,7 @@ import { generateWellnessPdf } from '@/services/pdfGenerator'
 import { useReportsStore } from '@/stores/reports'
 import { playPop } from '@/composables/usePopSound'
 
-const GROQ_KEY = import.meta.env.VITE_GROQ_KEY
+import { GROQ_KEY } from '@/services/runtimeConfig'
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
 
 const store         = useWellnessJournalStore()

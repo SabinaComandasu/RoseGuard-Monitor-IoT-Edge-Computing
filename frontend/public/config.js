@@ -1,0 +1,1 @@
+window.ROSEGUARD_CONFIG = window.ROSEGUARD_CONFIG || {};
