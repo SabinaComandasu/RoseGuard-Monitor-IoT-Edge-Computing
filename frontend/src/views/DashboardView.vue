@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { ref, computed, onUnmounted } from 'vue'
 import { playPop } from '@/composables/usePopSound'
 import LiveReadingCard from '@/components/LiveReadingCard.vue'
 import EdgeNodePanel from '@/components/EdgeNodePanel.vue'
@@ -43,22 +43,8 @@ const tempStatus = computed(() => {
 
 const downloadingPdf    = ref(false)
 const bleConnecting     = ref(false)
-const showTempWarning   = ref(false)
-const showPositionTip   = ref(false)
-const positionTipVariant = ref<'no-signal' | 'bad-values'>('no-signal')
 const showPdfWarning     = ref(false)
 
-watch(temperature, (val) => {
-  showTempWarning.value = val !== null && val > 40
-})
-
-watch([spo2, heartRate, () => bioStore.fingerDetected], ([s, bpm, finger]) => {
-  const noSignal  = !!finger && (s === null || bpm === null)
-  const badValues = !!finger && s !== null && bpm !== null &&
-                    ((bpm as number) < 50 || (bpm as number) > 110)
-  showPositionTip.value   = noSignal || badValues
-  positionTipVariant.value = noSignal ? 'no-signal' : 'bad-values'
-})
 
 async function toggleBle() {
   if (bioStore.bleConnected) {
@@ -554,26 +540,8 @@ const clockTime = computed(() =>
       </div>
       <div class="reading-wrap" style="--s-delay: 0.26s">
         <LiveReadingCard label="Temperature" :value="temperature" unit="°C" :status="tempStatus" icon="pi pi-sun" />
-        <Transition name="temp-tip">
-          <div v-if="showTempWarning" class="temp-tip">
-            <i class="pi pi-info-circle" />
-            Please wait a moment while the sensor calibrates.
-          </div>
-        </Transition>
       </div>
     </div>
-
-    <Transition name="position-tip">
-      <div v-if="showPositionTip" class="position-tip">
-        <i class="pi pi-info-circle" />
-        <span v-if="positionTipVariant === 'no-signal'">
-          Finger detected but no signal yet - try repositioning your finger on the sensor.
-        </span>
-        <span v-else>
-          Reading looks off - try adjusting your finger position for a more accurate result.
-        </span>
-      </div>
-    </Transition>
 
     <!-- Edge node: on-device alerts, signal quality, BLE link + performance -->
     <p class="section-title animate-section" style="margin-top: 32px; --s-delay: 0.3s">Edge Node</p>
@@ -1005,70 +973,6 @@ const clockTime = computed(() =>
 
 /* BPM placement tip */
 /* Temperature calibration tip */
-.temp-tip {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin-top: 8px;
-  padding: 8px 10px;
-  background: #fff7ed;
-  border: 1px solid #fed7aa;
-  border-radius: 7px;
-  font-size: 12px;
-  color: #92400e;
-  line-height: 1.45;
-}
-
-.temp-tip .pi {
-  font-size: 13px;
-  flex-shrink: 0;
-  margin-top: 1px;
-  color: #f97316;
-}
-
-.temp-tip-enter-active,
-.temp-tip-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-
-.temp-tip-enter-from,
-.temp-tip-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}
-
-/* Sensor position tip */
-.position-tip {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 10px 14px;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  border-radius: 9px;
-  font-size: 13px;
-  color: #1e40af;
-  line-height: 1.5;
-}
-
-.position-tip .pi {
-  font-size: 15px;
-  flex-shrink: 0;
-  margin-top: 1px;
-  color: #3b82f6;
-}
-
-.position-tip-enter-active,
-.position-tip-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-
-.position-tip-enter-from,
-.position-tip-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}
 
 /* PDF warning dialog */
 .pdf-warn-overlay {
