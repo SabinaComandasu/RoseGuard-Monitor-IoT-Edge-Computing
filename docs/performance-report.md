@@ -240,7 +240,7 @@ gating threshold. The 17:52:00 one also had an unusually high perfusion index
   under-estimated by the same amount.
 * The measured bias without outliers is −2.6 bpm (−2.9 %), in line with this.
 * Fix: derive the sample period from the measured sample rate instead of a
-  constant (see Discussion).
+  constant (implemented and re-checked in 4.4b).
 
 **SpO2: calibration offset.**
 * With the original empirical offset (+12) the device read 100 % for the whole
@@ -252,11 +252,56 @@ gating threshold. The 17:52:00 one also had an unusually high perfusion index
   reference device. Only the offset can be identified; the slope cannot. This
   is a sensor-specific calibration, not a clinical validation.
 
+### 4.4b Re-check after the two fixes (T2b)
+
+Both findings of 4.4 were fixed in the firmware:
+1. **Measured sample period.** The firmware counts samples drained from the
+   FIFO per 10 s wall-clock window, discards windows containing a loop stall
+   > 200 ms, and smooths the result (EMA, α = 0.3). The beat timing advances
+   by this measured period instead of a fixed 40 ms.
+2. **`SPO2_OFFSET = −2.3`**, the value fitted in 4.4.
+
+The same protocol was then repeated on an independent session: same subject
+and setup, 13 Dec 2026, 10:14:30–10:19:30, 11 reference readings every 30 s.
+Logs: `logs/real-rest-after-serial.txt`, `logs/reference-readings-after.csv`.
+
+**Measured sample rate.** 40 consecutive estimates, all between 25.85 and
+25.89 Hz, matching the 25.9 Hz measured on 12 Dec.
+
+| Signal | Session | N | MAE | Bias (device − ref) | SD | 95 % limits of agreement |
+|---|---|---|---|---|---|---|
+| HR (bpm) | before fixes (12 Dec), all pairs | 21 | 4.6 | −0.3 | 7.7 | −15.3 … 14.8 |
+| HR (bpm) | before fixes, without 2 outliers | 19 | 2.8 | −2.6 | 2.6 | −7.6 … 2.4 |
+| HR (bpm) | **after fixes (13 Dec), all pairs** | 11 | **2.3** | **+1.7** | 3.1 | −4.4 … 7.9 |
+| SpO2 (%) | before fixes (offset +12) | 21 | 3.6 | +3.6 | 0.7 | +2.2 … +5.1 |
+| SpO2 (%) | **after fixes (offset −2.3)** | 11 | **0.9** | **+0.7** | 0.6 | −0.5 … +2.0 |
+
+* **SpO2:** the device read 97–98 % against a reference of 96–98 %.
+  - The offset was fitted on the 12 Dec data and tested on this new session,
+    so this is an out-of-sample check.
+  - The remaining +0.7 % bias is within the reference oximeter's own
+    resolution (1 %).
+  - With offset −2.3 the calibration curve peaks at ≈ 97.7 %, so the device
+    cannot report 98–100 %. Fixing this needs a slope calibration over a
+    wider SpO2 range (see Discussion).
+* **HR:** the systematic −2.9 % under-reading is gone.
+  - 9 of 11 pairs agree within ±3 bpm.
+  - The two larger differences (+8 and +7 bpm) are single readings during
+    a period of higher beat rejection.
+  - The subject's HR in this session was 100–105 bpm, against 83–97 on
+    12 Dec, so the two sessions are not identical conditions.
+* **Signal and real-time behaviour** (same window):
+  - Mean quality 87.5; quality ≥ 60 for 89 % of the time; mean PI 0.62 %.
+  - 0 % motion, 0 packets lost.
+  - 17.3 % of beats rejected (79 of 457).
+  - DSP 4 µs per sample (18 µs max), FIFO max 2 of 32, free heap 121 kB.
+
 ### 4.5 Artifact removal (T2 vs. T3)
 
 | Condition | Beats rejected (%) | Time flagged motion (%) | Time quality ≥ 60 (%) | Mean quality | False alerts |
 |---|---|---|---|---|---|
-| At rest (T2, 17:43–17:53) | 22.8 (166 of 728) | 1.2 | 84.2 | 82.4 | 0 |
+| At rest (T2, 12 Dec 17:43–17:53) | 22.8 (166 of 728) | 1.2 | 84.2 | 82.4 | 0 |
+| At rest (T2b, 13 Dec 10:14–10:19, after fixes) | 17.3 (79 of 457) | 0.0 | 89.0 | 87.5 | 0 |
 | With motion (T3) | TBD | TBD | TBD | TBD | TBD |
 
 At rest, about one beat in five is rejected by the IBI-median check. This is

@@ -93,7 +93,7 @@ const curve0 = r => -45.06 * r * r + 30.354 * r + 94.845          // firmware cu
 const sp = valid.filter(p => p.dev.spo2 > 0)
 console.log('## SpO2\n')
 console.log(HEAD)
-if (sp.length) console.log(row('SpO2 (%), firmware as built', agreement(sp.map(p => p.dev.spo2), sp.map(p => p.spo2))))
+if (sp.length) console.log(row('SpO2 (%), device as recorded', agreement(sp.map(p => p.dev.spo2), sp.map(p => p.spo2))))
 
 const cal = valid.filter(p => p.R !== null)
 if (cal.length >= 3) {
@@ -111,7 +111,7 @@ if (cal.length >= 3) {
   console.log()
   const Rs = cal.map(p => p.R)
   console.log(`Ratio R over the session: mean ${f(mean(Rs), 3)}, range ${f(Math.min(...Rs), 3)} – ${f(Math.max(...Rs), 3)}.`)
-  console.log(`Fitted SPO2_OFFSET = ${f(offset, 2)} (firmware uses 12.0). Reference SpO2 range in this session: ` +
+  console.log(`Fitted SPO2_OFFSET = ${f(offset, 2)} (compare with SPO2_OFFSET in firmware config.h). Reference SpO2 range in this session: ` +
     `${Math.min(...cal.map(p => p.spo2))} – ${Math.max(...cal.map(p => p.spo2))} %, so only the offset is identifiable, not the slope.`)
 }
 console.log()

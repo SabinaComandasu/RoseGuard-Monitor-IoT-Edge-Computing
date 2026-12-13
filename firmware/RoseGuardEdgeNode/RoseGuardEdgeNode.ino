@@ -208,20 +208,25 @@ bool finger = false;
 bool prevFinger = false;
 uint8_t quality = 0;
 
-// Sample clock: advances SAMPLE_PERIOD_MS per sample so beat timing is
-// exact even when samples are drained from the FIFO in bursts.
+// Sample clock: advances one *measured* sample period per sample, so beat
+// timing is exact even when samples are drained from the FIFO in bursts and
+// even though the sensor oscillator is not exactly 25.0 Hz (see updateRate()).
+uint64_t sampleClockUs = 0;
 unsigned long sampleClockMs = 0;
+float samplePeriodUs = SAMPLE_PERIOD_MS * 1000.0f;   // nominal until first measurement
+bool  rateMeasured = false;
 
 const float DC_ALPHA      = 0.05f;
 const float AC_ALPHA      = 0.02f;
 const float MIN_PEAK      = 1.5f;     // normalized pulsatile fraction (x1000 scale)
 const unsigned long REFRACT_MS = 300; // allows up to 200 bpm
-const float SPO2_OFFSET   = 12.0f;    // empirical correction for this sensor clone
 
 uint32_t lastIR = 0, lastRed = 0;
 
 void updateVitals(uint32_t redRaw, uint32_t irRaw) {
-  unsigned long now = (sampleClockMs += SAMPLE_PERIOD_MS);
+  sampleClockUs += (uint64_t)lroundf(samplePeriodUs);
+  sampleClockMs = (unsigned long)(sampleClockUs / 1000ULL);
+  unsigned long now = sampleClockMs;
   lastRed = redRaw;
   lastIR  = irRaw;
 
@@ -499,17 +504,45 @@ void setup() {
   }
 
   sampleClockMs = millis();
+  sampleClockUs = (uint64_t)sampleClockMs * 1000ULL;
   perf.reset(millis());
   Serial.println("# packets: D=data A=alert S=stats PONG=ping reply");
 }
 
+// Measures the sensor's real output rate: samples drained per wall-clock
+// window. Windows containing a loop stall (> 200 ms, e.g. an alarm sound) are
+// discarded because the FIFO drain timing would skew them.
+unsigned long rateWinStart = 0, lastDrainMs = 0;
+uint32_t rateWinSamples = 0;
+bool rateWinValid = false;
+
+void updateRate(int drained) {
+  unsigned long now = millis();
+  if (lastDrainMs && now - lastDrainMs > 200) rateWinValid = false;
+  lastDrainMs = now;
+  if (rateWinStart == 0) { rateWinStart = now; rateWinSamples = 0; rateWinValid = true; return; }
+  rateWinSamples += drained;
+  if (now - rateWinStart < RATE_WINDOW_MS) return;
+  if (rateWinValid && rateWinSamples > 0) {
+    float p = (now - rateWinStart) * 1000.0f / rateWinSamples;
+    if (p > 30000.0f && p < 50000.0f) {          // plausibility: 20..33 Hz
+      samplePeriodUs = rateMeasured ? 0.7f * samplePeriodUs + 0.3f * p : p;
+      rateMeasured = true;
+      Serial.printf("# sample rate %.2f Hz\n", 1e6f / samplePeriodUs);
+    }
+  }
+  rateWinStart = now; rateWinSamples = 0; rateWinValid = true;
+}
+
 void readSamples() {
+  int drained = 0;
 #if SIMULATE
   uint32_t red, ir;
   while (sim.next(millis(), red, ir)) {
     uint32_t t0 = micros();
     updateVitals(red, ir);
     perf.addSample(micros() - t0);
+    drained++;
   }
 #else
   if (!maxOk) return;
@@ -522,11 +555,16 @@ void readSamples() {
     uint32_t t0 = micros();
     updateVitals(sample18(d), sample18(d + 3));
     perf.addSample(micros() - t0);
+    drained++;
   }
 #endif
+  updateRate(drained);
   // Keep the sample clock from drifting away from wall time (e.g. FIFO overflow)
   long drift = (long)(millis() - sampleClockMs);
-  if (drift > 1000 || drift < -1000) sampleClockMs = millis();
+  if (drift > 1000 || drift < -1000) {
+    sampleClockMs = millis();
+    sampleClockUs = (uint64_t)sampleClockMs * 1000ULL;
+  }
 }
 
 void loop() {

@@ -8,15 +8,16 @@
 //  reproducibly. The scenario repeats every SCENARIO_LEN_MS.
 //
 //   t [s]     phase                    HR   SpO2 target
-//   0  - 30   normal                   75   97
+//   0  - 30   normal                   75   96
 //   30 - 70   desaturation             75   86   -> SPO2_LOW critical
-//   70 - 90   recovery                 75   97   -> clears
-//   90 - 130  tachycardia              135  97   -> HR_HIGH warning
-//   130- 145  motion artifact          75   97   (baseline jumps, must NOT alert)
-//   145- 160  normal                   75   97
+//   70 - 90   recovery                 75   96   -> clears
+//   90 - 130  tachycardia              135  96   -> HR_HIGH warning
+//   130- 145  motion artifact          75   96   (baseline jumps, must NOT alert)
+//   145- 160  normal                   75   96
 // =====================================================================
 #include <Arduino.h>
 #include <math.h>
+#include "config.h"
 
 class Simulator {
 public:
@@ -65,10 +66,15 @@ public:
   }
 
 private:
-  // R values that invert the firmware's SpO2 calibration curve
-  // (-45.06 R^2 + 30.354 R + 94.845 + SPO2_OFFSET) for 97 % and 86 %
-  static constexpr float R_97 = 0.913f;
-  static constexpr float R_86 = 1.096f;
+  // R that the firmware's calibration curve (config.h SPO2_OFFSET) maps to
+  // the given SpO2: solve -45.06 R^2 + 30.354 R + 94.845 + SPO2_OFFSET = s,
+  // descending branch (larger root), the physiological side of the curve.
+  static float rForSpo2(float s) {
+    float c = 94.845f + SPO2_OFFSET - s;
+    return (30.354f + sqrtf(30.354f * 30.354f + 4.0f * 45.06f * c)) / (2.0f * 45.06f);
+  }
+  const float R_97 = rForSpo2(96.0f);   // curve peaks at ~97.7 % with offset -2.3, so use 96 as "normal"
+  const float R_86 = rForSpo2(86.0f);
   static constexpr float IR_AC_FRACTION = 0.01f;   // 1 % perfusion
 
   unsigned long lastSampleMs = 0;

@@ -25,6 +25,16 @@
 // 12 Dec 2026), so range 2 is used: same LED power, half the counts.
 #define ADC_RANGE          2
 
+// SpO2 calibration: SpO2 = -45.06 R^2 + 30.354 R + 94.845 + SPO2_OFFSET
+// Offset fitted against a reference fingertip oximeter (12 Dec 2026, 21 pairs,
+// leave-one-out MAE 1.2 %; see docs/performance-report.md 4.4). Was +12.0.
+#define SPO2_OFFSET        (-2.3f)
+
+// Sample period is measured from the sensor's actual output rate (its internal
+// oscillator is not exactly 100 sps; 25.9 Hz instead of 25.0 Hz was measured)
+// over windows of this length; windows with a loop stall > 200 ms are discarded.
+#define RATE_WINDOW_MS     10000UL
+
 // Print a raw-signal debug line "R,irRaw,redRaw,irDC,redDC,acIR,acRed" every second on serial
 #define DEBUG_RAW          1
 
