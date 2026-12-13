@@ -85,7 +85,7 @@ session as CSV.
 Optional `.env.local`: `VITE_API_URL`, `VITE_HUB_URL`, `VITE_GATEWAY_URL`,
 `VITE_GOOGLE_CLIENT_ID`, `VITE_GROQ_KEY`.
 
-### 4. Backend (optional: accounts, history, reports)
+### 4. Backend (optional: profile, history, reports)
 ```bash
 cd backend/RoseGuard.API
 dotnet ef database update
@@ -93,6 +93,11 @@ dotnet run
 ```
 Requires PostgreSQL. Configure `appsettings.Development.json` (connection
 string, JWT key, Google client ID).
+
+There is no login screen: the app runs in single-user mode and signs in
+automatically as the local device owner (`POST /api/auth/local`, available
+only in the Development environment). On first start the profile dialog
+appears pre-filled; press save to store it.
 
 ## Performance report
 Follow [`docs/performance-report.md`](docs/performance-report.md), then:

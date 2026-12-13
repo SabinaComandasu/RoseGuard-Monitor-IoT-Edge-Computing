@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, watch } from 'vue'
-import { RouterView, useRoute, useRouter } from 'vue-router'
+import { RouterView, useRoute } from 'vue-router'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import FloatingChatButton from './components/FloatingChatButton.vue'
 import ChatPanel from './components/ChatPanel.vue'
@@ -16,7 +16,6 @@ import type { WelcomeChanges } from './components/WelcomeBackDialog.vue'
 import { speakPrompt } from './composables/useVoicePrompt'
 
 const route = useRoute()
-const router = useRouter()
 const auth = useAuthStore()
 const user = useUserStore()
 const bio  = useBiometricsStore()
@@ -41,7 +40,8 @@ function promptConnectDevice() {
 }
 
 onMounted(async () => {
-  if (!auth.isAuthenticated) return
+  // No login screen: start (or reuse) the local device-owner session.
+  try { await auth.ensureSession() } catch { return }
   try {
     await user.load()
     if (!user.isProfileComplete) showProfileGate.value = true
@@ -87,11 +87,6 @@ function closeWelcome(changes: WelcomeChanges | null, wantsTour: boolean) {
 function onProfileSaved() {
   showProfileGate.value = false
   promptConnectDevice()
-}
-
-function logout() {
-  auth.logout()
-  router.push('/signin')
 }
 
 function playPop() {
@@ -144,10 +139,6 @@ function onChatToggle() {
             <span class="status-dot" />
             <span>{{ bio.bleConnected ? 'Bluetooth Connected' : 'Bluetooth Disconnected' }}</span>
           </div>
-          <button class="logout-btn" @click="logout">
-            <i class="pi pi-sign-out" />
-            Log out
-          </button>
         </div>
       </header>
       <RouterView v-slot="{ Component }">

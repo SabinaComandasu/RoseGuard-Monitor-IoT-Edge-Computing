@@ -2,8 +2,7 @@
 
 > **Status:** tests T1–T4 were measured on the real device on 12–13 Dec 2026
 > (results in section 4, discussion in section 5). Still open, marked _TBD_:
-> the BLE range test (T5, needs battery power), the flash/RAM figures from
-> the build output, and the exact browser and reference-oximeter models.
+> the BLE range test (T5, needs battery power).
 > Logs are in `logs/` (not committed); tables come from
 > `tools/analyze-session.mjs` and `tools/compare-reference.mjs`.
 
@@ -16,9 +15,9 @@
 | Output | SSD1306 128×64 OLED, speaker (differential drive on GPIO 25/26) |
 | Sampling | 100 sps, 4-sample averaging → nominally 25 Hz; measured 25.9 Hz |
 | Sensor settings (final) | LED current 12.6 mA (RED and IR), ADC range 8192 nA, finger held with an elastic band |
-| BLE client | Chromium browser (Web Bluetooth) on a Windows 11 laptop. _TBD: exact browser and version_ |
+| BLE client | Microsoft Edge (Chromium, Web Bluetooth) on a Windows 11 laptop |
 | Gateway | Node-RED 5.0.10 + FlowFuse Dashboard 1.39.0, on the same laptop |
-| Reference device | Commercial fingertip pulse oximeter. _TBD: model_ |
+| Reference device | Contec CMS50N fingertip pulse oximeter (consumer device, 1 % / 1 bpm display resolution) |
 | Firmware | `38b98d8` (T1, chain test), `15b749e` (T2, 12 Dec), `ab0438d` (T2b, T3, T4: with fixes) |
 
 ## 2. Metrics and how they are measured
@@ -105,8 +104,17 @@ data packets). Firmware `SIMULATE=0`; LED current 12.6 mA (`0x3F`); ADC range
   - The largest single improvement came from fixing the finger with an
     elastic band (steady, light pressure).
 
-Flash / RAM usage from the Arduino IDE build output: _TBD bytes program
-storage, TBD bytes dynamic memory_.
+Flash / RAM usage from the Arduino IDE build output (firmware `ab0438d`,
+chip ESP32-D0WD-V3 rev 3.1, default 1.25 MB app partition):
+
+| Resource | Used | Available | Share |
+|---|---|---|---|
+| Program storage (flash) | 1 136 659 B | 1 310 720 B | 86 % |
+| Global variables (static RAM) | 43 080 B | 327 680 B | 13 % (284 600 B left for heap/stack) |
+
+Most of the flash is the Bluedroid BLE stack. 14 % flash head-room remains;
+a larger addition (e.g. a TFLite-Micro model) would need the "Huge APP"
+partition scheme (3 MB app, no OTA), which is a configuration change only.
 
 ### 4.2 BLE link (T2, T5)
 

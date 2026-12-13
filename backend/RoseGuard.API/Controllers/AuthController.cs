@@ -10,8 +10,35 @@ namespace RoseGuard.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class AuthController(AppDbContext db, TokenService tokens, IConfiguration config) : ControllerBase
+public class AuthController(AppDbContext db, TokenService tokens, IConfiguration config, IWebHostEnvironment env) : ControllerBase
 {
+    private const string LocalUserEmail = "device-owner@roseguard.local";
+
+    // Single-user mode for the edge-node prototype: the web app signs in
+    // automatically as the local device owner, so no login screen is needed.
+    // Only available in the Development environment.
+    [HttpPost("local")]
+    public async Task<IActionResult> Local()
+    {
+        if (!env.IsDevelopment()) return NotFound();
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == LocalUserEmail);
+        if (user is null)
+        {
+            user = new User
+            {
+                Email        = LocalUserEmail,
+                PasswordHash = string.Empty,   // no password: /login cannot be used for this account
+                FirstName    = "RoseGuard",
+                LastName     = "User",
+            };
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
+        }
+
+        return Ok(new AuthResponse(tokens.Generate(user), user.Email, user.FirstName, user.LastName));
+    }
+
     [HttpPost("register")]
     public async Task<IActionResult> Register(RegisterRequest req)
     {

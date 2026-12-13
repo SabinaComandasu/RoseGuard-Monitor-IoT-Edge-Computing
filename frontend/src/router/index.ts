@@ -1,18 +1,18 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
+// Single-user mode: there is no login screen. The app signs in automatically
+// as the local device owner (POST /auth/local) before the first page loads.
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
       path: '/',
-      redirect: '/signin',
+      redirect: '/dashboard',
     },
     {
       path: '/signin',
-      name: 'signin',
-      component: () => import('../views/SignInView.vue'),
-      meta: { public: true },
+      redirect: '/dashboard',
     },
     {
       path: '/dashboard',
@@ -42,13 +42,12 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach((to) => {
-  const auth = useAuthStore()
-  if (!to.meta.public && !auth.isAuthenticated) {
-    return { name: 'signin' }
-  }
-  if (to.name === 'signin' && auth.isAuthenticated) {
-    return { name: 'dashboard' }
+router.beforeEach(async () => {
+  try {
+    await useAuthStore().ensureSession()
+  } catch {
+    // Backend unreachable: show the app anyway (BLE, edge panel and the
+    // Node-RED relay work without it); API calls fail softly.
   }
 })
 

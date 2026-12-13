@@ -4,15 +4,21 @@ import { useUserStore } from '@/stores/user'
 
 const user = useUserStore()
 
-const dateOfBirth      = ref(user.dateOfBirth)
-const sex              = ref(user.sex)
-const heightCm         = ref(user.heightCm)
-const weightKg         = ref(user.weightKg)
-const targetWeightKg   = ref(user.targetWeightKg)
-const sleepHours       = ref(user.sleepHours)
-const fitnessLevel     = ref(user.fitnessLevel)
-const smokingStatus    = ref(user.smokingStatus)
-const alcoholConsumption = ref(user.alcoholConsumption)
+// Pre-filled with the device owner's profile; can still be changed here.
+const DEFAULTS = {
+  dateOfBirth: '2003-07-18', sex: 'Female', heightCm: 163, weightKg: 60, targetWeightKg: 55,
+  sleepHours: 4.5, fitnessLevel: 'light', smokingStatus: 'never', alcoholConsumption: 'none',
+}
+
+const dateOfBirth      = ref(user.dateOfBirth || DEFAULTS.dateOfBirth)
+const sex              = ref(user.sex || DEFAULTS.sex)
+const heightCm         = ref(user.heightCm ?? DEFAULTS.heightCm)
+const weightKg         = ref(user.weightKg ?? DEFAULTS.weightKg)
+const targetWeightKg   = ref(user.targetWeightKg ?? DEFAULTS.targetWeightKg)
+const sleepHours       = ref(user.sleepHours ?? DEFAULTS.sleepHours)
+const fitnessLevel     = ref(user.fitnessLevel || DEFAULTS.fitnessLevel)
+const smokingStatus    = ref(user.smokingStatus || DEFAULTS.smokingStatus)
+const alcoholConsumption = ref(user.alcoholConsumption || DEFAULTS.alcoholConsumption)
 
 const emit = defineEmits<{ saved: [] }>()
 
