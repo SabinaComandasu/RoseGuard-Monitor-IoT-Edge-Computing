@@ -14,7 +14,7 @@
 | Sensors | MAX30102 (RED/IR PPG), MLX90614 (IR temperature) |
 | Output | SSD1306 128×64 OLED, speaker (differential drive on GPIO 25/26) |
 | Sampling | 100 sps, 4-sample averaging → nominally 25 Hz; measured 25.9 Hz |
-| Sensor settings (final) | LED current 12.6 mA (RED and IR), ADC range 8192 nA, finger held with an elastic band |
+| Sensor settings (final) | LED current 12.6 mA (RED and IR), ADC range 8192 nA, finger resting on the sensor |
 | BLE client | Microsoft Edge (Chromium, Web Bluetooth) on a Windows 11 laptop |
 | Gateway | Node-RED 5.0.10 + FlowFuse Dashboard 1.39.0, on the same laptop |
 | Reference device | Contec CMS50N fingertip pulse oximeter (consumer device, 1 % / 1 bpm display resolution) |
@@ -78,7 +78,7 @@ distance. Note the distance at which the gateway watchdog fires.
 
 **Measured, real sensor at rest, 12 Dec 2026, 17:43–17:53** (10.5 min, 626
 data packets). Firmware `SIMULATE=0`; LED current 12.6 mA (`0x3F`); ADC range
-8192 nA. Finger held on the sensor with an elastic band. Log:
+8192 nA. Finger resting on the sensor, held still. Log:
 `logs/real-rest-serial.txt`.
 
 | Metric | Mean | Worst |
@@ -101,8 +101,8 @@ data packets). Firmware `SIMULATE=0`; LED current 12.6 mA (`0x3F`); ADC range
     (raw = 262143, correctly flagged as an artifact).
   - The final setting (12.6 mA, 8192 nA range) gives IR ≈ 134 000 and
     RED ≈ 105 000 counts.
-  - The largest single improvement came from fixing the finger with an
-    elastic band (steady, light pressure).
+  - The largest single improvement came from keeping the finger still on
+    the sensor with steady, light pressure.
 
 Flash / RAM usage from the Arduino IDE build output (firmware `ab0438d`,
 chip ESP32-D0WD-V3 rev 3.1, default 1.25 MB app partition):
@@ -222,7 +222,7 @@ was confirmed with the real sensor in T4 (FIFO peak 15 of 32 while the alarm sou
 
 **Measured (T4, real: exercise-induced tachycardia), 13 Dec 2026.**
 * **Protocol:** about 3 min of exercise, then seated, finger on the sensor
-  (elastic band) at ≈ 10:24:55, reference oximeter on the other hand.
+  at ≈ 10:24:55, reference oximeter on the other hand.
 * **Reference readings:** every 30 s, 10:25:00–10:30:00, 11 readings.
 * **Firmware:** with the fixes of 4.4b.
 * **Logs:** `logs/exercise-serial.txt`, `logs/reference-readings-exercise.csv`.
@@ -369,7 +369,7 @@ detector. The rejection stops them from entering the HR average.
 
 **T3, motion test (13 Dec 2026, 10:32:30–10:39:30, 417 s, firmware with the
 4.4b fixes).**
-* **Protocol:** finger fixed with the elastic band; ≈ 15–30 s still
+* **Protocol:** finger resting on the sensor; ≈ 15–30 s still
   alternating with 10–20 s of deliberate movement (tapping the sensor,
   wiggling, shaking the hand), 14 movement bursts in total.
 * **Log:** `logs/motion-serial.txt`.
@@ -468,7 +468,7 @@ re-acquisition (4.5) would make the artifact filter carry its own weight.
 
 ### 5.4 Signal acquisition is the dominant factor
 The largest improvements in this project did not come from algorithms.
-* **Fixing the finger with an elastic band** raised mean quality from
+* **Keeping the finger still with steady, light pressure** raised mean quality from
   ≈ 30–40 to ≈ 80–88 and made the HR plausible.
 * **Choosing the LED current and ADC range together:**
   - 7.2 mA gave a weak signal.
