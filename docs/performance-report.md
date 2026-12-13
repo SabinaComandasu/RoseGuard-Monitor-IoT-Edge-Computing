@@ -207,9 +207,56 @@ Beats accepted / rejected by the artifact filter: 858 / 33 (3.7 %), mostly
 at the 75 → 135 bpm step, until the IBI median adapts. 0 packets lost out of
 349. The worst-case loop time (633 ms) is the blocking critical-alarm sound
 pattern. It is below the 1.28 s that would overflow the sensor FIFO; this
-must be confirmed with the real sensor (T2, metric M4).
+was confirmed with the real sensor in T4 (FIFO peak 15 of 32 while the alarm sounded).
 
-**Measured (T4, real):** _TBD._
+**Measured (T4, real: exercise-induced tachycardia), 13 Dec 2026.**
+* **Protocol:** about 3 min of exercise, then seated, finger on the sensor
+  (elastic band) at ≈ 10:24:55, reference oximeter on the other hand.
+* **Reference readings:** every 30 s, 10:25:00–10:30:00, 11 readings.
+* **Firmware:** with the fixes of 4.4b.
+* **Logs:** `logs/exercise-serial.txt`, `logs/reference-readings-exercise.csv`.
+
+| Time | Event | Device HR | Reference HR |
+|---|---|---|---|
+| 10:24:55 | finger placed (first packet with finger detected) | – | – |
+| 10:25:00 | first valid HR estimate, already > 120 bpm | 152 | 148 |
+| **10:25:13.9** | **HR-high warning raised**, on-device onset → alert 15.1 s | 147 | – |
+| 10:28:00 | reference HR first below the 120 bpm threshold | 117 | 117 |
+| 10:27:28–10:29:05 | device HR at 117–121 bpm, inside the hysteresis band (116–120): alert kept active | – | 116–121 |
+| **10:29:57.6** | **HR-high cleared** at 115 bpm (≤ 120 − 5) | 115 | 115 (10:29:30) |
+
+* **Alert timing:**
+  - The alert fired 15.1 s after the condition first held on the device.
+    This is the configured 15 s persistence; the HR average was above
+    threshold from its first valid value.
+  - It fired ≈ 19 s after the finger was placed.
+  - The local buzzer and OLED alert worked without a phone.
+* **Clearing:**
+  - Hysteresis did its job: while HR hovered just under 120 bpm, the alert
+    did not toggle on and off.
+  - It cleared ≈ 27 s after the reference HR reached 115 bpm. That delay is
+    the HR averaging lag plus the 1 Hz rule evaluation.
+* **HR accuracy at elevated HR** (112–148 bpm reference, 11 pairs): MAE
+  2.7 bpm, bias +2.4 bpm, SD 2.3, 95 % limits −2.1 … +6.9. With quality ≥ 60
+  (9 pairs): MAE 2.2, bias +1.8.
+* **SpO2 during recovery:**
+  - Device 97 % against reference 97–99 % in 10 of 11 pairs.
+  - The device never exceeds ≈ 97.7 % with the offset-only calibration (see
+    4.4b), so it under-reads when the reference shows 98–99 %.
+  - The first reading (91 % at 10:25:00, 5 s after finger placement) is the
+    SpO2 average still seeding.
+* **Signal:**
+  - Quality ≥ 60 for 90 % of the time, mean 81.6.
+  - Motion flagged 1 % of the time.
+  - 20.7 % of beats rejected (80 of 386).
+  - Quality dipped to 40 repeatedly during the first minutes of recovery,
+    from heavy breathing and arm movement.
+* **Real-time behaviour while the alarm sounds** (the missing measurement
+  for M4):
+  - Worst main-loop period: 584 ms, the repeating warning pattern.
+  - MAX30102 FIFO peaked at **15 of 32** samples, so no samples were lost.
+  - This confirms the blocking alarm patterns stay within the sensor's
+    buffer.
 
 ### 4.4 Accuracy vs. reference (T2)
 
