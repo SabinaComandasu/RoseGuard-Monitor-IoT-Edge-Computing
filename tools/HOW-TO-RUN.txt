@@ -15,8 +15,7 @@ Node-RED gateway (starts automatically):
    editor:    http://localhost:1880/
    CSV logs:  nodered\roseguard-data.csv and nodered\roseguard-alerts.csv
 
-AI features (AI Health, history and journal analysis) need a free Groq key:
-   get one at https://console.groq.com/keys, open settings.json in this folder,
-   paste it between the quotes ("GroqKey": "gsk_..."), save, restart RoseGuard.exe.
+AI features (AI Health, history and journal analysis) are ready to use.
+   The Groq key is in settings.json in this folder. Keep this folder private.
 
 Your data (profile and readings) is stored in %LOCALAPPDATA%\RoseGuard.

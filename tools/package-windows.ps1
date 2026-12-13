@@ -43,7 +43,16 @@ if (Test-Path $devSettings) {
   if ($localUser) { $prod.LocalUser = $localUser; Write-Host "   default user: $($localUser.FirstName) $($localUser.LastName)" }
 }
 Set-Content (Join-Path $out 'appsettings.Production.json') -Encoding utf8 -Value ($prod | ConvertTo-Json -Depth 5)
-Set-Content (Join-Path $out 'settings.json') -Encoding utf8 -Value '{ "GroqKey": "" }'
+# The Groq key for the AI features comes from the local, gitignored frontend\.env.local.
+# It goes into settings.json next to the exe (served at runtime), never into the web build.
+$groqKey = ''
+$envLocal = Join-Path $root 'frontend\.env.local'
+if (Test-Path $envLocal) {
+  $line = Select-String -Path $envLocal -Pattern '^VITE_GROQ_KEY=(.*)$' | Select-Object -First 1
+  if ($line) { $groqKey = $line.Matches[0].Groups[1].Value.Trim() }
+}
+Write-Host ("   Groq key: " + $(if ($groqKey) { 'included' } else { 'not found, AI features need settings.json' }))
+Set-Content (Join-Path $out 'settings.json') -Encoding utf8 -Value (@{ GroqKey = $groqKey } | ConvertTo-Json)
 
 # 3. Node.js runtime for Node-RED.
 Write-Host '== Copying Node.js'
