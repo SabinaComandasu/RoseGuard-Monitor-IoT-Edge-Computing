@@ -96,8 +96,11 @@ string, JWT key, Google client ID).
 
 There is no login screen: the app runs in single-user mode and signs in
 automatically as the local device owner (`POST /api/auth/local`, available
-only in the Development environment). On first start the profile dialog
-appears pre-filled; press save to store it.
+only in the Development environment). The owner's name, email and default profile are read
+from a `LocalUser` section in `appsettings.Development.json` (gitignored):
+`Email`, `FirstName`, `LastName`, `DateOfBirth`, `Sex`, `HeightCm`,
+`WeightKg`, `TargetWeightKg`, `SleepHours`, `FitnessLevel`, `SmokingStatus`,
+`AlcoholConsumption`. Empty profile fields are filled from it on sign-in.
 
 ## Performance report
 Follow [`docs/performance-report.md`](docs/performance-report.md), then:

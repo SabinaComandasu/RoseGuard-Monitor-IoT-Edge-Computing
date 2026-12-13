@@ -12,30 +12,46 @@ namespace RoseGuard.API.Controllers;
 [Route("api/[controller]")]
 public class AuthController(AppDbContext db, TokenService tokens, IConfiguration config, IWebHostEnvironment env) : ControllerBase
 {
-    private const string LocalUserEmail = "device-owner@roseguard.local";
+    private const string PlaceholderEmail = "device-owner@roseguard.local";
 
     // Single-user mode for the edge-node prototype: the web app signs in
-    // automatically as the local device owner, so no login screen is needed.
-    // Only available in the Development environment.
+    // automatically as the device owner, so there is no login screen.
+    // Only available in the Development environment. The owner's identity and
+    // default profile come from the "LocalUser" section of the (gitignored)
+    // appsettings.Development.json; without it a placeholder account is used.
     [HttpPost("local")]
     public async Task<IActionResult> Local()
     {
         if (!env.IsDevelopment()) return NotFound();
 
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == LocalUserEmail);
+        var cfg   = config.GetSection("LocalUser");
+        var email = (cfg["Email"] ?? PlaceholderEmail).ToLowerInvariant();
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email)
+                ?? await db.Users.FirstOrDefaultAsync(u => u.Email == PlaceholderEmail);  // adopt an earlier placeholder account
         if (user is null)
         {
-            user = new User
-            {
-                Email        = LocalUserEmail,
-                PasswordHash = string.Empty,   // no password: /login cannot be used for this account
-                FirstName    = "RoseGuard",
-                LastName     = "User",
-            };
+            user = new User { PasswordHash = string.Empty };   // no password: /login cannot be used
             db.Users.Add(user);
-            await db.SaveChangesAsync();
         }
 
+        user.Email     = email;
+        user.FirstName = cfg["FirstName"] ?? (user.FirstName is "" ? "RoseGuard" : user.FirstName);
+        user.LastName  = cfg["LastName"]  ?? (user.LastName  is "" ? "User"      : user.LastName);
+
+        // Default profile: fills only empty fields, so edits made on the
+        // Profile page are kept.
+        if (user.DateOfBirth is null && DateOnly.TryParse(cfg["DateOfBirth"], out var dob)) user.DateOfBirth = dob;
+        user.Sex                ??= cfg["Sex"];
+        user.HeightCm           ??= cfg.GetValue<float?>("HeightCm");
+        user.WeightKg           ??= cfg.GetValue<float?>("WeightKg");
+        user.TargetWeightKg     ??= cfg.GetValue<float?>("TargetWeightKg");
+        user.SleepHours         ??= cfg.GetValue<float?>("SleepHours");
+        user.FitnessLevel       ??= cfg["FitnessLevel"];
+        user.SmokingStatus      ??= cfg["SmokingStatus"];
+        user.AlcoholConsumption ??= cfg["AlcoholConsumption"];
+
+        await db.SaveChangesAsync();
         return Ok(new AuthResponse(tokens.Generate(user), user.Email, user.FirstName, user.LastName));
     }
 

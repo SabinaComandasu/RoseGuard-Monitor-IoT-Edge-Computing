@@ -8,7 +8,6 @@ interface AuthUser {
 }
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:5032/api'
-const LOCAL_USER_EMAIL = 'device-owner@roseguard.local'   // must match AuthController.LocalUserEmail
 
 export const useAuthStore = defineStore('auth', () => {
   const token         = ref<string | null>(localStorage.getItem('token'))
@@ -72,13 +71,13 @@ export const useAuthStore = defineStore('auth', () => {
   // Single-user mode (no login screen): sign in automatically as the local
   // device owner via POST /auth/local. Shared promise so the router guard and
   // App.vue never request two sessions at once.
+  // The session is renewed once per page load, so a stored token from an
+  // earlier account (e.g. Google sign-in) or an outdated name is replaced.
   let sessionPromise: Promise<void> | null = null
+  let sessionReady = false
   function ensureSession(force = false): Promise<void> {
-    // A token from an earlier account (e.g. Google sign-in) is replaced, so the
-    // app always runs as the local device owner.
-    if (!force && token.value && user.value?.email === LOCAL_USER_EMAIL) return Promise.resolve()
+    if (!force && sessionReady && token.value) return Promise.resolve()
     if (!sessionPromise) {
-      clear()
       sessionPromise = (async () => {
         const res  = await authFetch(`${API}/auth/local`, {})
         const data = await res.json().catch(() => ({}))
@@ -87,6 +86,7 @@ export const useAuthStore = defineStore('auth', () => {
         user.value  = { email: data.email, firstName: data.firstName, lastName: data.lastName }
         localStorage.setItem('token', data.token)
         localStorage.setItem('user', JSON.stringify(user.value))
+        sessionReady = true
       })().finally(() => { sessionPromise = null })
     }
     return sessionPromise

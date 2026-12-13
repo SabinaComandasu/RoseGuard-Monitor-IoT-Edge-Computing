@@ -5,7 +5,6 @@ import AppSidebar from './components/layout/AppSidebar.vue'
 import FloatingChatButton from './components/FloatingChatButton.vue'
 import ChatPanel from './components/ChatPanel.vue'
 import WelcomeBackDialog from './components/WelcomeBackDialog.vue'
-import CompleteProfileDialog from './components/CompleteProfileDialog.vue'
 import OnboardingTour from './components/OnboardingTour.vue'
 import { useAuthStore } from './stores/auth'
 import { useUserStore } from './stores/user'
@@ -27,7 +26,6 @@ const chatOpen = ref(false)
 const sidebarOpen = ref(true)
 const shellEntering = ref(false)
 const showWelcome = ref(false)
-const showProfileGate = ref(false)
 const showTour = ref(false)
 
 const DEVICE_REMINDER_TEXT = 'Please connect your device to start gathering data.'
@@ -42,10 +40,8 @@ function promptConnectDevice() {
 onMounted(async () => {
   // No login screen: start (or reuse) the local device-owner session.
   try { await auth.ensureSession() } catch { return }
-  try {
-    await user.load()
-    if (!user.isProfileComplete) showProfileGate.value = true
-  } catch {}
+  // The profile defaults are set by the backend, so no profile dialog is shown.
+  try { await user.load() } catch {}
 })
 
 watch(() => route.meta.public, (isPublic, wasPublic) => {
@@ -53,19 +49,6 @@ watch(() => route.meta.public, (isPublic, wasPublic) => {
     shellEntering.value = true
     document.body.style.background = ''
     setTimeout(() => { shellEntering.value = false }, 1100)
-  }
-})
-
-watch(() => auth.justLoggedIn, async (val) => {
-  if (!val) return
-  let loaded = false
-  try { await user.load(); loaded = true } catch {}
-  auth.justLoggedIn = false
-  if (!loaded) return
-  if (!user.isProfileComplete) {
-    showProfileGate.value = true
-  } else {
-    showWelcome.value = true
   }
 })
 
@@ -82,11 +65,6 @@ function closeWelcome(changes: WelcomeChanges | null, wantsTour: boolean) {
     healthAdviceNotif.value = true
     playPop()
   }
-}
-
-function onProfileSaved() {
-  showProfileGate.value = false
-  promptConnectDevice()
 }
 
 function playPop() {
@@ -179,7 +157,6 @@ function onChatToggle() {
 
     <FloatingChatButton @toggle="onChatToggle" />
     <ChatPanel :open="chatOpen" @close="chatOpen = false" />
-    <CompleteProfileDialog v-if="showProfileGate" @saved="onProfileSaved" />
     <WelcomeBackDialog v-if="showWelcome" @close="closeWelcome" />
     <OnboardingTour v-if="showTour" @done="showTour = false" />
   </template>
