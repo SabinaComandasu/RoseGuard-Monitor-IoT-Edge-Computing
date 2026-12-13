@@ -3,11 +3,6 @@ import { ref, computed } from 'vue'
 
 const HISTORY_SIZE = 20
 
-// EMA alpha values — lower = smoother but slower to respond
-const HR_ALPHA   = 0.2
-const SPO2_ALPHA = 0.15
-const TEMP_ALPHA = 0.2
-
 export interface LiveReading {
   heartRate:      number | null
   spo2:           number | null
@@ -22,19 +17,6 @@ interface HistoryPoint {
   temperature: number | null
 }
 
-// Returns next EMA value; returns next directly if no prior value
-function ema(prev: number | null, next: number, alpha: number): number {
-  return prev === null ? next : prev + alpha * (next - prev)
-}
-
-// Rounds with hysteresis: only crosses integer boundary after EMA moves 0.35 past it
-function hysteresisRound(emaVal: number, displayed: number | null): number {
-  if (displayed === null) return Math.round(emaVal)
-  if (emaVal > displayed + 0.35) return displayed + 1
-  if (emaVal < displayed - 0.35) return displayed - 1
-  return displayed
-}
-
 export const useBiometricsStore = defineStore('biometrics', () => {
   const spo2           = ref<number | null>(null)
   const heartRate      = ref<number | null>(null)
@@ -45,11 +27,6 @@ export const useBiometricsStore = defineStore('biometrics', () => {
 
   const history = ref<HistoryPoint[]>([])
 
-  // Internal EMA state — not exposed
-  let hrEma:   number | null = null
-  let spo2Ema: number | null = null
-  let tempEma: number | null = null
-
   const historyTimestamps = computed(() => history.value.map(h => h.time))
   const historySpo2       = computed(() => history.value.map(h => h.spo2))
   const historyHeartRate  = computed(() => history.value.map(h => h.heartRate))
@@ -59,24 +36,16 @@ export const useBiometricsStore = defineStore('biometrics', () => {
     fingerDetected.value = data.fingerDetected
     lastUpdated.value    = new Date().toLocaleTimeString()
 
+    // Show exactly what the edge node reports, the same values its OLED draws.
+    // The firmware already smooths HR/SpO2 and rejects artifact beats, so the
+    // app adds no smoothing of its own (that made it lag behind the OLED).
     if (!data.fingerDetected) {
-      hrEma = spo2Ema = null
       heartRate.value = spo2.value = null
     } else {
-      if (data.heartRate !== null) {
-        hrEma           = ema(hrEma, data.heartRate, HR_ALPHA)
-        heartRate.value = hysteresisRound(hrEma, heartRate.value)
-      }
-      if (data.spo2 !== null) {
-        spo2Ema    = ema(spo2Ema, data.spo2, SPO2_ALPHA)
-        spo2.value = hysteresisRound(spo2Ema, spo2.value)
-      }
+      heartRate.value = data.heartRate
+      spo2.value      = data.spo2
     }
-
-    if (data.temperature !== null) {
-      tempEma           = ema(tempEma, data.temperature, TEMP_ALPHA)
-      temperature.value = Math.round(tempEma * 10) / 10
-    }
+    temperature.value = data.temperature !== null ? Math.round(data.temperature * 10) / 10 : null
 
     history.value.push({
       time:        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
@@ -99,7 +68,6 @@ export const useBiometricsStore = defineStore('biometrics', () => {
     bleConnected.value = value
     if (!value) {
       fingerDetected.value = false
-      hrEma = spo2Ema = tempEma = null
       heartRate.value = spo2.value = temperature.value = null
     }
   }
