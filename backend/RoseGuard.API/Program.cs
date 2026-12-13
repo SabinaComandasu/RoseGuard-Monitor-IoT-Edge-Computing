@@ -19,7 +19,16 @@ var portable = builder.Configuration.GetValue<bool>("Portable");
 if (portable) PortableMode.Configure(builder);
 if (portable && PortableMode.AlreadyRunning())
 {
-    PortableMode.OpenBrowser();
+    if (PortableMode.IsRoseGuardRunning())
+    {
+        PortableMode.OpenBrowser();      // second double-click: show the running app
+        return;
+    }
+    Console.WriteLine("RoseGuard cannot start: another program is already using port 5032");
+    Console.WriteLine("(for example the RoseGuard development backend). Close it, then start RoseGuard.exe again.");
+    Console.WriteLine();
+    Console.WriteLine("Press any key to close this window.");
+    try { Console.ReadKey(true); } catch { }
     return;
 }
 

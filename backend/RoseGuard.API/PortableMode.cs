@@ -43,6 +43,17 @@ public static class PortableMode
     // A second double-click just opens the browser on the instance that is already running.
     public static bool AlreadyRunning() => PortInUse(5032);
 
+    // True only if the program on port 5032 is a RoseGuard package (not e.g. the dev backend).
+    public static bool IsRoseGuardRunning()
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            return http.GetStringAsync(Url + "/config.js").GetAwaiter().GetResult().Contains("ROSEGUARD_CONFIG");
+        }
+        catch { return false; }
+    }
+
     public static void StartNodeRed(WebApplication app)
     {
         if (PortInUse(1880))
