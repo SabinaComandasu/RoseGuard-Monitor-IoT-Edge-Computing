@@ -288,7 +288,7 @@ async function analyze() {
         'Authorization': `Bearer ${GROQ_KEY}`,
       },
       body: JSON.stringify({
-        model: 'llama-3.3-70b-versatile',
+        model: 'openai/gpt-oss-120b',
         messages: [
           { role: 'system', content: 'You are a knowledgeable, friendly health assistant. Help patients understand their biometric sensor data with concise, practical advice. Always remind users to consult a healthcare professional for medical decisions.' },
           { role: 'user',   content: buildPrompt() },

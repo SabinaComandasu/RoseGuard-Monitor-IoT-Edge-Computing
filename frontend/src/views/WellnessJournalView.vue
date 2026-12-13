@@ -112,7 +112,7 @@ async function submit() {
       method: 'POST',
       headers: { Authorization: `Bearer ${GROQ_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'llama-3.3-70b-versatile',
+        model: 'openai/gpt-oss-120b',
         messages: [{ role: 'user', content: buildPrompt(answers.value) }],
         temperature: 0.72,
         max_tokens: 900,
