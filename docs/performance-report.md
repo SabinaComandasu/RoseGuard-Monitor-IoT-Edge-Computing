@@ -349,12 +349,52 @@ Logs: `logs/real-rest-after-serial.txt`, `logs/reference-readings-after.csv`.
 |---|---|---|---|---|---|
 | At rest (T2, 12 Dec 17:43–17:53) | 22.8 (166 of 728) | 1.2 | 84.2 | 82.4 | 0 |
 | At rest (T2b, 13 Dec 10:14–10:19, after fixes) | 17.3 (79 of 457) | 0.0 | 89.0 | 87.5 | 0 |
-| With motion (T3) | TBD | TBD | TBD | TBD | TBD |
+| With motion (T3, 13 Dec 10:32–10:39, whole session) | 23.6 (72 of 305) | 42.9 | 48.0 | 52.0 | 0 |
 
 At rest, about one beat in five is rejected by the IBI-median check. This is
 expected at the low perfusion of this setup (mean PI 0.34 %, a mean-absolute
 AC/DC measure), where dicrotic notches and noise sometimes pass the peak
 detector. The rejection stops them from entering the HR average.
+
+**T3, motion test (13 Dec 2026, 10:32:30–10:39:30, 417 s, firmware with the
+4.4b fixes).**
+* **Protocol:** finger fixed with the elastic band; ≈ 15–30 s still
+  alternating with 10–20 s of deliberate movement (tapping the sensor,
+  wiggling, shaking the hand), 14 movement bursts in total.
+* **Log:** `logs/motion-serial.txt`.
+
+| | Still (238 s) | Motion flagged (179 s) |
+|---|---|---|
+| Mean signal quality | 79.8 | 15.0 |
+| Time with quality ≥ 60 (alerts enabled) | 84.0 % | 0 % |
+| HR estimate outside 50–120 bpm | 11 s (see below) | 0 s |
+| Alerts raised | 0 | 0 |
+
+* **Detection:** every movement burst was detected as motion, from the
+  first second of the burst, and cleared 2 s after it ended (the configured
+  hold). During motion, quality fell to ≈ 15. That freezes the alert rules
+  and keeps the HR average from being updated, so the displayed HR stayed in
+  104–116 bpm.
+* **No false alerts** were raised during the test.
+* **Weakness found:**
+  - Right after the longest early burst (17 s, 10:33:08–10:33:24) the HR
+    estimate jumped to 194 bpm with quality 100.
+  - It then decayed through 182, 168, … to 122 bpm over 11 s.
+  - A 596 ms loop stall in the same window (the "finger placed" sound) shows
+    the finger detection had dropped out and re-acquired during the burst.
+  - On re-acquisition, the HR average and the IBI history are reset. The
+    first accepted beat then seeds the average directly, with no median
+    check (fewer than 4 IBIs stored), so one short interval at the end of
+    the movement became 194 bpm.
+  - The alert did **not** fire because the 11 s were shorter than the 15 s
+    persistence window. The margin was only 4 s, so the persistence window
+    prevented a false alarm here, not the artifact filter.
+* **Fix (proposed):**
+  - After a finger acquisition, require a warm-up (e.g. ≥ 4 accepted beats
+    with a consistent IBI median) before HR is reported and used by the
+    alert rules.
+  - Seed the HR average from the median of those beats instead of the
+    first one.
 
 ## 5. Discussion (to write)
 * Is the DSP well within its real-time budget (40 ms per sample)?
