@@ -24,5 +24,6 @@ Thumbs.db
 logs/
 
 # Windows package build output
-dist-windows/
+dist-windows/*
+!dist-windows/RoseGuard-Windows.zip
 frontend/.env.portable.local
